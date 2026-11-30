@@ -1057,7 +1057,8 @@ def test_autopilot_includes_the_shared_coordinator_text(include):
         "Result: done <",
         "Result: question <",
         "Result: blocked <",
-        "Autopilot never runs in refine: refinement stays with the user.",
+        "Autopilot never refines: refinement stays with the user.",
+        "- Never refine, never run close, never push.",
         "Autopilot never runs close and never pushes.",
         "follow ../specworks-build/SKILL.md as its coordinator",
         "take the option marked (recommended)",
@@ -1075,6 +1076,28 @@ def test_autopilot_includes_the_shared_coordinator_text(include):
 )
 def test_the_autopilot_skill_carries_its_pinned_wording(phrase):
     assert phrase in flat(read_skill(AUTOPILOT))
+
+
+# fix-autopilot-after-refine: refine offers autopilot, so autopilot runs a refined change from specify.
+AUTOPILOT_REFINE_ROWS = [
+    "| `refine`, `refinement.md` done | specify, then the build, then validate |",
+    "| `refine`, no `refinement.md` | nothing: refuses, `/specworks-refine <ref>` |",
+]
+
+
+def test_autopilot_runs_a_refined_change_from_specify_and_refuses_an_unrefined_one():
+    table = flat(step(read_skill(AUTOPILOT), 1))
+    assert all(row in table for row in AUTOPILOT_REFINE_ROWS), table
+    # The old row refused every change in refine, refined or not.
+    assert "| `refine` | nothing: refuses" not in table
+
+
+def test_autopilot_says_it_never_refines_rather_than_never_runs_in_refine():
+    text = flat(read_skill(AUTOPILOT))
+    assert "never runs in refine" not in text
+    assert "Never run in refine" not in text
+    description = flat(raw_skill(AUTOPILOT).split("---\n")[1].split("description:", 1)[1].split("allowed-tools:", 1)[0])
+    assert "from its current phase (refine once refined, specify, design, implement, review or validate)" in description
 
 
 AUTOPILOT_REFINE_OPTIONS = [

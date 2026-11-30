@@ -1,4 +1,4 @@
 name: fix-autopilot-after-refine
 created: '2026-11-30T11:35:00'
-phase: design
+phase: implement
 skip_specs: true
