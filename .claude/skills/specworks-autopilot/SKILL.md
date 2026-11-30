@@ -1,6 +1,6 @@
 ---
 name: specworks-autopilot
-description: Run a specified change from its current phase (specify, design, implement, review or validate) to a passed validate on its own, chaining specify, the build and validate in subagents, taking the option marked (recommended) at each stop, logging every decision in autopilot.md, and stopping before close with the hard decisions for the user to validate. Use when a specworks change has been refined and the user wants the rest of the flow up to validate to run unattended, or says "autopilot", "run it on its own" or "specworks autopilot".
+description: Run a specified change from its current phase (refine once refined, specify, design, implement, review or validate) to a passed validate on its own, chaining specify, the build and validate in subagents, taking the option marked (recommended) at each stop, logging every decision in autopilot.md, and stopping before close with the hard decisions for the user to validate. Use when a specworks change has been refined and the user wants the rest of the flow up to validate to run unattended, or says "autopilot", "run it on its own" or "specworks autopilot".
 allowed-tools: Bash(specworks:*), Bash(uv run specworks:*), Bash(uvx --from git+https://github.com/lcmonteiro/specworks specworks:*), Bash(git diff:*), Bash(git log:*), Bash(git status:*), Read, Grep, Glob, Write, Edit, Agent
 ---
 
@@ -20,7 +20,7 @@ own subagent (below), which follows that skill's steps, checks and
 guardrails. You do not do a phase's work yourself: you start the subagents,
 answer what they return, write the answers to disk and log them.
 
-**Boundary**: Autopilot never runs in refine: refinement stays with the user.
+**Boundary**: Autopilot never refines: refinement stays with the user.
 Autopilot never runs close and never pushes. It skips no check and adds no
 gate: each phase is done exactly as its own skill says, and autopilot only
 answers its stops. It stops, and does not work around it, when a phase is
@@ -126,7 +126,8 @@ where the table above says it goes.
 
    | Phase in `specworks status` | Autopilot runs |
    |---|---|
-   | `refine` | nothing: refuses, `/specworks-refine <ref>` or `/specworks-specify <ref>` |
+   | `refine`, `refinement.md` done | specify, then the build, then validate |
+   | `refine`, no `refinement.md` | nothing: refuses, `/specworks-refine <ref>` |
    | `specify` | specify, then the build, then validate |
    | `design`, `implement`, `review` | the build, then validate |
    | `validate` | validate |
@@ -140,7 +141,8 @@ where the table above says it goes.
    so read its decisions and carry on from the phase on disk. Say the plan,
    e.g. `Autopilot <ref>: specify → build → validate, stopping before close`.
 
-   - **Specify** (when the change is in specify): announce
+   - **Specify** (when the change is in specify, or in refine with
+     `refinement.md` done; the specify subagent moves it to specify): announce
      `Autopilot · specify` and start its subagent with the fixed prompt,
      `<phase>` set to `specify`. Answer its questions (step 2); an answer
      that has no place in the coordinators' table (the specify
@@ -237,7 +239,7 @@ where the table above says it goes.
 
 ## Guardrails
 
-- Never run in refine, never run close, never push.
+- Never refine, never run close, never push.
 - Every phase follows its own skill, in its own subagent, with the fixed
   prompt: nothing from this conversation, only what is on disk.
 - Every decision is in `autopilot.md` before the next subagent starts.
