@@ -60,7 +60,7 @@ specworks init   # writes .specworks/config.yml, .specworks/changes/active/ and 
 
 Then, in your agent:
 
-New to specworks? Run **`/specworks-onboard`**: it tells you where your project stands and what to run next, and answers your questions.
+New to specworks? Run **`/specworks-pilot`**: it tells you where your project stands, runs the next step when you choose it, and answers your questions.
 
 1. **`/specworks-start`** in a repository with no code yet: it recommends
    the tooling, proposes the structure (one project or several modules, each with

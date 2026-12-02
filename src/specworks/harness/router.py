@@ -1,5 +1,5 @@
 """
-The harness's router: chatinho's ``LLMRouter`` on the peers' own model, with ``onboard`` answering whatever it routes to no one.
+The harness's router: chatinho's ``LLMRouter`` on the peers' own model, with ``pilot`` answering whatever it routes to no one.
 """
 
 from __future__ import annotations

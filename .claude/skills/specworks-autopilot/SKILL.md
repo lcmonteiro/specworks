@@ -10,6 +10,7 @@ coordinators do (specify, then `/specworks-build`, then validate as in
 `/specworks-done`), and where they would stop for the user it answers
 itself, by the rules below, and logs the decision in `autopilot.md`. It
 stops before close and hands the user the hard decisions to validate.
+Its interactive pair is /specworks-pilot, which asks at every stop; autopilot answers its own.
 
 It covers phases two to six of `refine → specify → design → implement (test | code) → review → validate → close`.
 
