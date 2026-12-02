@@ -171,10 +171,10 @@ def test_baseline_no_longer_asks_for_a_new_branch():
     assert "preferably on a new branch" not in " ".join(read_skill("specworks-baseline").split())
 
 
-# refine, adopt and baseline create the change they work on (adopt and start none) instead of picking one; onboard reports every change and picks none;
+# refine, adopt and baseline create the change they work on (adopt and start none) instead of picking one; pilot reports every change and picks none;
 # reopen picks a closed change, which the rule for active changes does not cover.
 @pytest.mark.parametrize(
-    "name", [n for n in packaged_skills() if n not in ("specworks-refine", "specworks-adopt", "specworks-baseline", "specworks-start", "specworks-onboard", "specworks-reopen")]
+    "name", [n for n in packaged_skills() if n not in ("specworks-refine", "specworks-adopt", "specworks-baseline", "specworks-start", "specworks-pilot", "specworks-reopen")]
 )
 def test_skills_pick_the_change_by_one_shared_rule(name):
     # "Select the change as the other phases do" pointed at no rule; the shared paragraph is that rule.
@@ -268,9 +268,12 @@ def test_start_ends_by_handing_over_to_refine():
     assert "stop here" in steps.lower()
 
 
-ONBOARD = "specworks-onboard"
-ONBOARD_TOOLS = f"Bash(specworks:*), Bash(uv run specworks:*), Bash({UVX}:*), Read, Grep, Glob"
-ONBOARD_LINE = "New to specworks? Run **`/specworks-onboard`**: it tells you where your project stands and what to run next, and answers your questions."
+PILOT = "specworks-pilot"
+PILOT_TOOLS = f"Bash(specworks:*), Bash(uv run specworks:*), Bash({UVX}:*), Read, Grep, Glob, Skill"
+PILOT_LINE = (
+    "New to specworks? Run **`/specworks-pilot`**: it tells you where your project stands, runs the next step when you choose it, "
+    "and answers your questions."
+)
 
 
 def raw_skill(name):
@@ -280,51 +283,101 @@ def raw_skill(name):
     return resources.files("specworks").joinpath("skills", name, "SKILL.md").read_text(encoding="utf-8")
 
 
-def test_onboard_is_a_packaged_skill_for_first_time_users():
-    # The description decides when an agent loads it: a first-time user asks "how do I get started", not for a phase.
-    meta = raw_skill(ONBOARD).split("---\n")[1]
-    assert f"name: {ONBOARD}\n" in meta
+def pinned(text):
+    """
+    A skill's text flattened, with ``**`` and backticks removed, as design.md's pinned wording is compared.
+    """
+    return flat(text).replace("**", "").replace("`", "")
+
+
+def test_pilot_is_a_packaged_skill_for_first_time_users():
+    # The description decides when an agent loads it: a first-time user asks "how do I get started", not for a phase; "onboard" still finds it.
+    meta = raw_skill(PILOT).split("---\n")[1]
+    assert f"name: {PILOT}\n" in meta
     description = flat(meta.split("description:", 1)[1].split("allowed-tools:", 1)[0])
-    for phrase in ("first time", "getting started", '"onboard"', '"specworks onboard"'):
+    for phrase in ("first time", "getting started", '"onboard"', '"where am I"', '"what next"', '"specworks pilot"'):
         assert phrase in description, phrase
 
 
-def test_onboard_is_read_only_by_its_allowed_tools():
-    # The skill diagnoses and explains; with no Write, Edit or git it cannot change the project.
-    allowed = re.search(r"^allowed-tools: (.*)$", raw_skill(ONBOARD), re.MULTILINE).group(1).strip()
-    assert allowed == ONBOARD_TOOLS
+def test_pilot_writes_nothing_itself_by_its_allowed_tools():
+    # Pilot reads and hands over: with no Write, Edit or git it cannot change the project; the picked skill runs under its own tools.
+    allowed = re.search(r"^allowed-tools: (.*)$", raw_skill(PILOT), re.MULTILINE).group(1).strip()
+    assert allowed == PILOT_TOOLS
     tools = {tool.strip() for tool in allowed.split(",")}
     assert "Write" not in tools and "Edit" not in tools
-    assert "This skill never changes files" in flat(read_skill(ONBOARD))
+    assert "Pilot itself never changes files: every write happens inside the skill it hands over to." in pinned(read_skill(PILOT))
 
 
-def test_onboard_uses_the_shared_cli_and_closing_question_text():
-    text = raw_skill(ONBOARD)
+def test_pilot_uses_the_shared_cli_and_closing_question_text():
+    text = raw_skill(PILOT)
     assert "<!-- specworks:include running-cli -->\n" in text
     assert "<!-- specworks:include asking-the-user -->\n" in text
 
 
-def test_onboard_names_the_next_step_for_every_project_state():
+def test_pilot_names_the_next_step_for_every_project_state():
     # The state table drifts when a skill is added; every next step it names is pinned.
-    text = flat(read_skill(ONBOARD))
+    text = flat(read_skill(PILOT))
     assert "specworks context --json" in text
     for next_step in ("specworks init", "specworks update", "/specworks-start", "/specworks-adopt", "/specworks-baseline",
                   "/specworks-refine", "/specworks-specify", "/specworks-build", "/specworks-done"):
         assert next_step in text, next_step
 
 
-def test_onboard_answers_from_the_cli_first_and_links_the_wiki():
-    text = flat(read_skill(ONBOARD))
+def test_pilot_answers_from_the_cli_first_and_links_the_wiki():
+    text = flat(read_skill(PILOT))
     assert "the CLI wins" in text
     assert "https://github.com/lcmonteiro/specworks/wiki" in text
 
 
-def test_the_readme_quick_start_points_new_users_to_onboard():
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "When the user picks a skill, run it here, in this conversation, following its own steps, stops and gates.",
+        "When the skill finishes, run specworks context --json again and recommend the next step from step 1.",
+        "When you cannot run a skill here, give the user its command to run instead.",
+        "Never run a skill the user did not pick.",
+    ],
+)
+def test_pilot_runs_the_picked_skill_here_and_recommends_again(phrase):
+    # The loop onboard lacked: recommend, ask, run the pick in this conversation, re-read the state.
+    assert phrase in pinned(read_skill(PILOT))
+
+
+def test_pilot_offers_autopilot_for_a_refined_change():
+    assert "/specworks-autopilot <ref>: the same flow up to a passed validate, answering its own stops" in pinned(read_skill(PILOT))
+
+
+def test_pilot_goes_on_after_done_and_keeps_each_skills_own_stops():
+    text = pinned(read_skill(PILOT))
+    assert "After /specworks-done closes a change, go on: read the state again and recommend the next step." in text
+    assert 'Each skill keeps its own stops, including refine\'s "Compact the conversation first?".' in text
+
+
+def test_onboard_is_gone_from_the_packaged_skills():
+    # A rename with no alias: no skill hands over to, or names, the old skill.
+    assert "specworks-onboard" not in packaged_skills()
+    for name in packaged_skills():
+        assert "specworks-onboard" not in raw_skill(name), name
+
+
+def test_onboard_is_gone_from_the_harness_code():
+    # The fallback peer is pilot; `@onboard` is an unknown peer, so no harness module names it.
+    harness = Path(__file__).parents[1] / "src" / "specworks" / "harness"
+    for path in harness.rglob("*.py"):
+        assert "onboard" not in path.read_text(encoding="utf-8"), path
+
+
+def test_autopilot_names_pilot_as_its_interactive_pair():
+    assert "Its interactive pair is /specworks-pilot, which asks at every stop; autopilot answers its own." in pinned(read_skill("specworks-autopilot"))
+
+
+def test_the_readme_quick_start_points_new_users_to_pilot():
     # Just before step 1: the first thing a new user reads after `specworks init`.
     readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
     quick_start = readme.split("## Quick start", 1)[1].split("\n## ", 1)[0]
     before_step_1, _, _ = quick_start.partition("\n1. ")
-    assert ONBOARD_LINE in flat(before_step_1)
+    assert PILOT_LINE in flat(before_step_1)
+    assert "/specworks-onboard" not in readme
 
 
 def test_adopt_baseline_and_close_chain_through_every_capability():
@@ -693,18 +746,18 @@ def test_the_start_skill_writes_an_architecture_with_no_capabilities_yet():
     assert "`## Capabilities and how they interact` says `None yet: the first change proposes them.`" in create
 
 
-ONBOARD_FRESH_ROW = "| `capabilities` and `changes` are empty, and so are `context` and `commands` | set up, nothing mapped |"
-ONBOARD_STARTED_ROW = "| `capabilities` and `changes` are empty, and `context` or `commands` is set | started, no capability yet |"
+PILOT_FRESH_ROW = "| `capabilities` and `changes` are empty, and so are `context` and `commands` | set up, nothing mapped |"
+PILOT_STARTED_ROW = "| `capabilities` and `changes` are empty, and `context` or `commands` is set | started, no capability yet |"
 
 
-def test_onboard_tells_a_fresh_config_from_a_started_project_with_no_capabilities():
-    text = raw_skill_file(f"{ONBOARD}/SKILL.md")
-    assert ONBOARD_FRESH_ROW in text and ONBOARD_STARTED_ROW in text
+def test_pilot_tells_a_fresh_config_from_a_started_project_with_no_capabilities():
+    text = raw_skill_file(f"{PILOT}/SKILL.md")
+    assert PILOT_FRESH_ROW in text and PILOT_STARTED_ROW in text
     assert "| `capabilities` is empty |" not in text
 
 
-def test_onboard_sends_a_started_project_with_no_code_to_refine():
-    rows = [flat(line) for line in raw_skill(ONBOARD).splitlines() if ONBOARD_STARTED_ROW in flat(line)]
+def test_pilot_sends_a_started_project_with_no_code_to_refine():
+    rows = [flat(line) for line in raw_skill(PILOT).splitlines() if PILOT_STARTED_ROW in flat(line)]
     assert len(rows) == 1
     assert "`/specworks-refine <first change>` when the repository has no code" in rows[0]
 
@@ -804,7 +857,7 @@ def test_start_does_not_include_the_shared_architecture_text():
     assert "<!-- specworks:include architecture -->" not in raw_skill("specworks-start")
 
 
-@pytest.mark.parametrize("name", ["specworks-refine", "specworks-specify", "specworks-design", "specworks-review", "specworks-onboard"])
+@pytest.mark.parametrize("name", ["specworks-refine", "specworks-specify", "specworks-design", "specworks-review", "specworks-pilot"])
 def test_the_skills_that_read_the_architecture_include_the_reading_text(name):
     assert "<!-- specworks:include reading-architecture -->\n" in raw_skill(name)
 
@@ -956,7 +1009,7 @@ def test_inspect_hands_its_notes_to_review_or_to_the_author():
         ("specworks-reopen", "Notes for the author in inspection.md are the problem: do not ask why."),
         ("specworks-reopen", "inspection notes <IDs>"),
         ("specworks-reopen", "Add no R finding for them: the I findings are already the findings review decides."),
-        ("specworks-onboard", "A change in inspected waits for its notes before any new work."),
+        ("specworks-pilot", "A change in inspected waits for its notes before any new work."),
     ],
 )
 def test_the_pr_review_skills_carry_their_pinned_wording(name, phrase):
@@ -1114,10 +1167,10 @@ def test_refine_offers_autopilot_after_specify_and_before_stop_here():
     assert positions == sorted(positions)
 
 
-def test_onboard_names_autopilot_in_the_primers_flow():
+def test_pilot_names_autopilot_in_the_primers_flow():
     line = (
         "`/specworks-autopilot` runs from specify to validate on its own, taking the recommended option at each stop, "
         "and stops before close with the hard decisions to validate."
     )
-    flow = flat(read_skill(ONBOARD)).split("**The flow**", 1)[1].split("- **What each step writes**", 1)[0]
+    flow = flat(read_skill(PILOT)).split("**The flow**", 1)[1].split("- **What each step writes**", 1)[0]
     assert line in flow
