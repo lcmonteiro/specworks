@@ -17,3 +17,5 @@ Started in refine on 2026-12-02.
 - **Why**: a yes/no that agrees to the API continues the flow
 - **Hard**: yes - settles the API (renames that break callers of `OnboardPeer` and the `onboard` peer)
 - **Undo**: back to design: edit design.md `## Interfaces`, then `/specworks-build onboard-to-pilot`
+
+## Stop: validate passed
