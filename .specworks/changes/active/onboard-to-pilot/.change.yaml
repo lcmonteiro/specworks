@@ -1,6 +1,6 @@
 name: onboard-to-pilot
 created: '2026-12-02T14:20:16'
-phase: review
+phase: validate
 specified:
   REQ-HARNESS-014: 838014dc1ecf
   REQ-HARNESS-015: 74c95159fe71
