@@ -2,7 +2,7 @@ direction: right
 
 harness: harness (src/specworks/harness) {
   session: "session.py (build_harness, run_harness)"
-  router: "router.py (HarnessRouter: LLMRouter, onboard fallback; router_endpoint)"
+  router: "router.py (HarnessRouter: LLMRouter, pilot fallback; router_endpoint)"
   peers: "peers/ package" {
     list: "__init__.py (PEERS, worktree_peers)"
     base: "base.py (SkillPeer, PREAMBLE, MERGE_RULE, hand_over, skill_description)"

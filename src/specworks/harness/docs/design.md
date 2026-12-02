@@ -6,7 +6,7 @@
 an empty chatinho chat in the terminal; a change starts or continues when the
 user messages a peer (`@refine <request>`, `@build go on with <change>`), or
 types with no peer, and the peer a model picks from the skills' descriptions
-answers (`onboard` when it picks none). The user is peer zero; every packaged skill is a
+answers (`pilot` when it picks none). The user is peer zero; every packaged skill is a
 peer named after it without the `specworks-` prefix (`refine`, `specify`,
 `build`, `test`, ...), each a chatinho `DeepAgentConnector` whose instructions
 are a short harness preamble followed by the skill unchanged. Peers hand work
@@ -19,7 +19,7 @@ peer works in its own git worktree, which only the user merges back with
 
 - `session.py`: `build_harness` (the session: user, peers, router, workspace
   provider, backend, `/ws` and `/merge`), `run_harness`.
-- `router.py`: `HarnessRouter` (chatinho's `LLMRouter`, `onboard` as the
+- `router.py`: `HarnessRouter` (chatinho's `LLMRouter`, `pilot` as the
   fallback), `router_endpoint` (the router's endpoint off the peers' model).
 - `peers/`: `base.py` (`SkillPeer`, the pinned preamble, `MERGE_RULE`,
   `hand_over`, `skill_description`), one module per skill (`<Name>Peer`), and `__init__.py`
@@ -241,12 +241,15 @@ reused for another unless `--force` is given. (add-copilot-login)
 
 `build_harness` routes with `HarnessRouter`, a subclass of chatinho's
 `LLMRouter` that overrides only `route`: the parent's choice, else the peer
-`onboard` (unless it is the speaker), so a message that names no peer is never
+`pilot` (unless it is the speaker), so a message that names no peer is never
 left unanswered; `everyone`, an unknown name, a failed or slow request and no
 key all come back from `LLMRouter` as None. `@<peer>`, replies and hand-overs
 never reach the router. Alternatives: a router of our own on the peers'
 LangChain model (duplicates chatinho's prompt and parsing) and subclassing
 `LLMRouter`'s private client methods (breaks on pin bumps). (add-llm-router)
+The fallback is `pilot`, the entry skill that says where the user stands and
+hands over to the next step; the peer `onboard` was renamed outright, with no
+alias, so `@onboard` is an unknown peer. (onboard-to-pilot)
 
 ### The router asks the peers' own model, read off it
 
@@ -258,7 +261,7 @@ passed as it is, so each routing call uses the renewed token; Copilot's
 `EDITOR_HEADERS` go to chatinho's `LLMRouter(headers=...)` (chatinho
 add-router-headers). A model that is not a `ChatOpenAI`, or an async key
 function, gives an endpoint with no key, and every message falls back to
-`onboard`. (add-llm-router)
+`pilot`. (add-llm-router)
 
 ### A peer's description is its skill's front matter
 
@@ -275,7 +278,7 @@ set on the instance: `@connector(name)` gives each peer class an empty one.
   (`workspaces=SpecworksWorktrees(ws, worktree_peers(PEERS))`, commands `/ws` and `/merge`;
   `frontend=None` builds the terminal; `router=HarnessRouter(endpoint,
   headers=headers)` from `router_endpoint(model)`); `run_harness(ws)`.
-- `router.py`: `FALLBACK = "onboard"`; `HarnessRouter(endpoint, *,
+- `router.py`: `FALLBACK = "pilot"`; `HarnessRouter(endpoint, *,
   headers=None, fallback=FALLBACK)` (an `LLMRouter`) with `async route(msg) ->
   int | None`; `router_endpoint(model) -> tuple[Endpoint, dict[str, str]]`.
 - `peers/base.py` (re-exported by `peers`): `PREFIX`, `PREAMBLE`,
