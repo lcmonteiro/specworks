@@ -1,3 +1,5 @@
 name: onboard-to-pilot
 created: '2026-12-02T14:20:16'
-phase: refine
+phase: specify
+dirty:
+  .specworks/changes/active/onboard-to-pilot/autopilot.md: 3e3aa7fe9ddc180fd8dfecf069b93d6ea3d2138b86c8b4f30de22b67f756bf17
