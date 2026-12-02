@@ -9,3 +9,11 @@ Started in refine on 2026-12-02.
 - **Why**: a yes/no that continues the flow; the assumptions are the recommended answers to the refinement's open questions
 - **Hard**: yes - settles product intent (the three open questions of the refinement)
 - **Undo**: edit proposal.md and the harness delta, then `/specworks-specify onboard-to-pilot`
+
+## D2 design: Create this API as stubs?
+
+- **Options**: yes / no
+- **Chosen**: yes - skill folder `specworks-pilot`, `peers/pilot.py` `PilotPeer` (`@connector("pilot")`), `PEERS`/`__all__` name `PilotPeer`, `FALLBACK = "pilot"`
+- **Why**: a yes/no that agrees to the API continues the flow
+- **Hard**: yes - settles the API (renames that break callers of `OnboardPeer` and the `onboard` peer)
+- **Undo**: back to design: edit design.md `## Interfaces`, then `/specworks-build onboard-to-pilot`

@@ -1,5 +1,5 @@
 ---
-name: specworks-onboard
+name: specworks-pilot
 description: Get started with specworks - say where the project stands and the one skill to run next (from the installed CLI), explain the basic loop (refine → specify → build → done, its gates and the ways back), and answer questions about specworks and the project, read-only. Use the first time someone uses specworks in a project, when they are getting started, lost or unsure what to run next, ask how specworks works, or say "onboard", "where am I" or "specworks onboard".
 allowed-tools: Bash(specworks:*), Bash(uv run specworks:*), Bash(uvx --from git+https://github.com/lcmonteiro/specworks specworks:*), Read, Grep, Glob
 ---

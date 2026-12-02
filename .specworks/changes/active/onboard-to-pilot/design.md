@@ -133,11 +133,19 @@ half writes them, verbatim:
 
 ## Interfaces
 
+Agreed with the user
+
+All four are renames of existing interfaces (no new signature, no new
+error); existing callers of `OnboardPeer` and `FALLBACK = "onboard"` break
+(**BREAKING**, as the proposal says). As stubs: the skill folder is moved
+with its text unchanged apart from `name:`, `PilotPeer` replaces
+`OnboardPeer` with no body of its own (a `SkillPeer` has no behaviour to
+defer), and `FALLBACK` is set to `"pilot"`.
+
 - `src/specworks/skills/specworks-pilot/SKILL.md`: the skill `specworks-pilot`
-  (replaces `src/specworks/skills/specworks-onboard/SKILL.md`, which is
-  removed).
+  (replaces the skill specworks-onboard, whose folder is removed).
 - `src/specworks/harness/peers/pilot.py`: `@connector("pilot") class PilotPeer(SkillPeer)`
-  (replaces `src/specworks/harness/peers/onboard.py` and `OnboardPeer`, removed) (REQ-HARNESS-014).
+  (replaces the module peers/onboard.py and `OnboardPeer`, removed) (REQ-HARNESS-014).
 - `src/specworks/harness/peers/__init__.py`: `PEERS` and `__all__` name
   `PilotPeer` instead of `OnboardPeer`.
 - `src/specworks/harness/router.py`: `FALLBACK = "pilot"`; `HarnessRouter`'s

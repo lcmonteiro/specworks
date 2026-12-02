@@ -14,7 +14,7 @@ from chatinho.support.parts.keys.endpoint import Endpoint
 from langchain_core.language_models import BaseChatModel
 
 #: The peer that answers a message the model routes to no one.
-FALLBACK = "onboard"
+FALLBACK = "pilot"
 
 
 # @req REQ-HARNESS-014
