@@ -1,5 +1,5 @@
 """
-The harness's router: a message that names no peer goes to the peer a model picks, else to `onboard`, asked of the peers' own model
+The harness's router: a message that names no peer goes to the peer a model picks, else to `pilot`, asked of the peers' own model
 (REQ-HARNESS-014 to REQ-HARNESS-016).
 """
 
@@ -137,10 +137,10 @@ def test_ac_harness_014_2_meant_for_everyone(project, ws, routing):
     model = ScriptedModel(script={FALLBACK: ["you are at the start"]})
     session, user = chat(ws, model, then=say_to_nobody("hello all"))
     question, replies = answers_to(user, "hello all")
-    assert FALLBACK == "onboard"
-    assert question.to == peer_id(session, "onboard")
+    assert FALLBACK == "pilot"
+    assert question.to == peer_id(session, "pilot")
     assert [m.text for m in replies] == ["you are at the start"]
-    assert model.peers_run() == ["onboard"]
+    assert model.peers_run() == ["pilot"]
 
 
 def unknown_name():
@@ -159,7 +159,7 @@ def slow_model():
 @pytest.mark.parametrize("script", [unknown_name, failing_request, slow_model], ids=["unknown-name", "api-error", "timeout"])
 def test_ac_harness_014_3_a_choice_that_cannot_be_used(project, ws, routing, caplog, script):
     script()
-    model = ScriptedModel(script={"onboard": ["here is where you are"]})
+    model = ScriptedModel(script={"pilot": ["here is where you are"]})
 
     async def then(session, user):
         session.router.timeout = 0.2  # the default is 10 seconds
@@ -168,9 +168,9 @@ def test_ac_harness_014_3_a_choice_that_cannot_be_used(project, ws, routing, cap
     with caplog.at_level(logging.WARNING):
         session, user = chat(ws, model, then=then)
     question, replies = answers_to(user, "which way?")
-    assert question.to == peer_id(session, "onboard")
+    assert question.to == peer_id(session, "pilot")
     assert [m.text for m in replies] == ["here is where you are"]
-    assert model.peers_run() == ["onboard"]
+    assert model.peers_run() == ["pilot"]
     assert any(r.levelno == logging.WARNING and "Routing" in r.getMessage() for r in caplog.records)
 
 
@@ -221,7 +221,7 @@ def route_once(endpoint, headers):
 
     async def main():
         user = User()
-        session = ChatSession(connectors=[_Peer("refine"), _Peer("onboard")], frontend=user, router=HarnessRouter(endpoint, headers=headers))
+        session = ChatSession(connectors=[_Peer("refine"), _Peer("pilot")], frontend=user, router=HarnessRouter(endpoint, headers=headers))
         await session.start()
         await user.say("hello")
         await asyncio.sleep(0.05)
@@ -282,7 +282,7 @@ def test_ac_harness_015_4_the_key_never_shown(project, ws, monkeypatch, caplog):
     monkeypatch.setattr(session_module, "router_endpoint", lambda model: (endpoint, {}))
     FakeOpenAI.error = api_error(f"Incorrect API key provided: {KEY}")
     change = new_change(project)
-    model = ScriptedModel(script={"onboard": [touches(change, "here is where you are")]})  # the run's change is known: chat.jsonl is written
+    model = ScriptedModel(script={"pilot": [touches(change, "here is where you are")]})  # the run's change is known: chat.jsonl is written
 
     with caplog.at_level(logging.DEBUG):
         session, user = chat(ws, model, then=say_to_nobody("hello"))

@@ -1,5 +1,5 @@
 """
-The harness's router: chatinho's ``LLMRouter`` on the peers' own model, with ``onboard`` answering whatever it routes to no one.
+The harness's router: chatinho's ``LLMRouter`` on the peers' own model, with ``pilot`` answering whatever it routes to no one.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from chatinho.support.parts.keys.endpoint import Endpoint
 from langchain_core.language_models import BaseChatModel
 
 #: The peer that answers a message the model routes to no one.
-FALLBACK = "onboard"
+FALLBACK = "pilot"
 
 
 # @req REQ-HARNESS-014

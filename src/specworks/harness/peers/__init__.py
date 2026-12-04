@@ -16,7 +16,7 @@ from specworks.harness.peers.code import CodePeer
 from specworks.harness.peers.design import DesignPeer
 from specworks.harness.peers.done import DonePeer
 from specworks.harness.peers.inspect import InspectPeer
-from specworks.harness.peers.onboard import OnboardPeer
+from specworks.harness.peers.pilot import PilotPeer
 from specworks.harness.peers.refine import RefinePeer
 from specworks.harness.peers.reopen import ReopenPeer
 from specworks.harness.peers.review import ReviewPeer
@@ -37,7 +37,7 @@ PEERS: tuple[type[SkillPeer], ...] = (
     DesignPeer,
     DonePeer,
     InspectPeer,
-    OnboardPeer,
+    PilotPeer,
     RefinePeer,
     ReopenPeer,
     ReviewPeer,
@@ -76,7 +76,7 @@ __all__ = [
     "DesignPeer",
     "DonePeer",
     "InspectPeer",
-    "OnboardPeer",
+    "PilotPeer",
     "RefinePeer",
     "ReopenPeer",
     "ReviewPeer",

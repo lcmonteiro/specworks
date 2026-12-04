@@ -502,7 +502,7 @@ message SHALL be answered by the skill peer a model chooses for it, from the
 skill peers' names and descriptions (REQ-HARNESS-016) and the recent
 conversation. When the model chooses no single skill peer (it answers that the
 message is for everyone or names no peer that answers, its request fails, has
-no key or takes longer than 10 seconds), the peer `onboard` SHALL answer the
+no key or takes longer than 10 seconds), the peer `pilot` SHALL answer the
 message instead, so a message that names no peer is never left unanswered, and
 a failed choice SHALL never stop the chat. A message addressed to a peer
 (`@<peer>`, REQ-HARNESS-005), a reply to a peer's message and a hand-over
@@ -518,13 +518,13 @@ a failed choice SHALL never stop the chat. A message addressed to a peer
 
 - **GIVEN** a scripted routing model that answers `everyone`
 - **WHEN** the user says a message naming no peer
-- **THEN** the peer `onboard` answers it, and no other skill peer runs
+- **THEN** the peer `pilot` answers it, and no other skill peer runs
 
 #### Scenario: AC-HARNESS-014.3 A choice that cannot be used
 
 - **GIVEN** a scripted routing model that names `nobody`, or raises an API error, or answers after the timeout
 - **WHEN** the user says a message naming no peer
-- **THEN** the peer `onboard` answers it, a warning is logged, and the chat goes on
+- **THEN** the peer `pilot` answers it, a warning is logged, and the chat goes on
 
 #### Scenario: AC-HARNESS-014.4 Addressed messages and replies
 
@@ -569,7 +569,7 @@ error, log line, file or message about routing.
 
 - **GIVEN** a key `sk-secret` and a routing model that fails
 - **WHEN** a message naming no peer is routed and the conversation is written
-- **THEN** `sk-secret` appears in no reply, log line or `chat.jsonl`, and `onboard` answers
+- **THEN** `sk-secret` appears in no reply, log line or `chat.jsonl`, and `pilot` answers
 
 ### Requirement: REQ-HARNESS-016 A description per peer
 
