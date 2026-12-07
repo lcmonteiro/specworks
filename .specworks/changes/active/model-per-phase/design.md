@@ -101,6 +101,13 @@ that says what a phase key is, the order of REQ-PROJ-037, and that `sonnet`,
 model list. The defaults live in the template only; code has no default model
 (the refinement's hard constraint). Serves: REQ-PROJ-009.
 
+Found in code (implement, code half): `module add` and `init` inside a parent
+project write the same default config for the module, and a module's config
+with `models` is refused (AC-PROJ-003.14), so `module add` failed. The block is
+kept apart as `MODELS_BLOCK`, and `write_default_config(root, theme, *,
+module=False)` leaves it out of a module's config (`ensure_module_config`
+passes `module=True`). Not yet agreed with the user: review checks it.
+
 ### D7 Copilot's list is read once and picked from by pure functions
 
 `CopilotSession.default_model()` is split: `CopilotSession.models()` makes the

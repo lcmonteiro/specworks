@@ -228,6 +228,8 @@ def load_module_config(root: Path, name: str) -> Config | None:
             raise ConfigError(f"module '{name}': 'telemetry' is set in the top level's config, not in a module's; remove it")
         if config.harness is not None:  # only the top level's harness block is read
             raise ConfigError(f"module '{name}': 'harness' is set in the top level's config, not in a module's; remove it")
+        if config.models is not None:  # only the top level's models block is read
+            raise ConfigError(f"module '{name}': 'models' is set in the top level's config, not in a module's; remove it")
         return config
     if (old := old_config_in(root)) is not None:
         raise old_layout_error(old, name)

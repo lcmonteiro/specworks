@@ -281,6 +281,7 @@ def load_harness(raw: object, present: bool) -> HarnessConfig | None:
     return HarnessConfig(model=model.strip())
 
 
+# @req REQ-PROJ-003
 def load_models(raw: object, present: bool) -> dict[str, str] | None:
     """
     The top level's ``models:`` block: each of ``MODEL_KEYS`` it names, mapped to its model; None when the key is absent.
@@ -288,7 +289,18 @@ def load_models(raw: object, present: bool) -> dict[str, str] | None:
     Raises ``ConfigError`` naming ``models`` and the accepted keys for a non-mapping or an unknown key, and
     ``models.<key>`` for a value that is not a non-empty string. Implements REQ-PROJ-003.
     """
-    return None  # stub: not implemented yet (the code half of implement)
+    if not present:
+        return None
+    if not isinstance(raw, dict):
+        raise ConfigError(f"'models' must be a mapping ({', '.join(MODEL_KEYS)})")
+    check_keys(raw, MODEL_KEYS, "'models'")
+    models = {}
+    for key, model in raw.items():
+        # An empty model would silently mean "no model"; clearing it is removing the line.
+        if not isinstance(model, str) or not model.strip():
+            raise ConfigError(f"'models.{key}' must be a non-empty model name")
+        models[key] = model.strip()
+    return models
 
 
 # @req REQ-PROJ-003, REQ-PROJ-032

@@ -35,7 +35,31 @@ SETTABLE_KEYS: tuple[str, ...] = ("context", *(f"commands.{key}" for key in COMM
 The keys `specworks config set` writes, in the order an error names them. Implements REQ-PROJ-025.
 """
 
-# @req REQ-PROJ-026, REQ-PROJ-027
+HARNESS_MODEL_REFUSED = "harness.model can no longer be set: set models.default instead (specworks config set models.default <model>)"
+"""
+The error for ``config set harness.model``, which is deprecated and only read. Implements REQ-PROJ-038.
+"""
+
+# @req REQ-PROJ-009
+MODELS_BLOCK = """\
+# The model each phase runs on. A key is `default` or a phase: a skill's name
+# without specworks- (refine, specify, design, test, code, review, ...); a
+# phase with no key of its own uses `default`. With neither, the model is
+# SPECWORKS_MODEL_MODEL, then the runtime's own (Claude Code's session model,
+# Copilot's default in the harness). sonnet, opus and haiku are Claude Code
+# aliases, which the harness resolves from Copilot's model list; any other
+# value is a model id, used as written.
+models:
+  default: opus
+  test: sonnet
+  code: sonnet
+
+"""
+"""
+The phases' models in a new top level's config; a module's config leaves it out, as only the top level's is read. Implements REQ-PROJ-009.
+"""
+
+# @req REQ-PROJ-009, REQ-PROJ-026, REQ-PROJ-027
 DEFAULT_CONFIG = """\
 specworks: 1
 # specworks configuration. It always lives in .specworks/config.yml, and
@@ -100,6 +124,7 @@ commands:
   test:
   lint:
 
+{models}
 # Design diagrams are written in D2 (https://d2lang.com) and rendered to SVG
 # by `specworks diagrams`. Only the top-level settings are used, so every
 # diagram in the workspace shares one look (modules ignore theirs).
@@ -111,13 +136,16 @@ diagrams:
   dark_theme: dark-mauve
   layout: elk           # elk or dagre
   sketch: false         # true for a hand-drawn look
-"""
+""".replace("{models}\n", MODELS_BLOCK)
 
 
 # @req REQ-PROJ-009
-def write_default_config(root: Path, diagram_theme: str | None = None) -> Path:
+def write_default_config(root: Path, diagram_theme: str | None = None, *, module: bool = False) -> Path:
+    """
+    Write the commented default config at ``root``; a ``module``'s leaves out ``MODELS_BLOCK``, which a module's config may not set.
+    """
     path = root / WORKFLOW_DIR / CONFIG_FILE
-    text = DEFAULT_CONFIG
+    text = DEFAULT_CONFIG.replace(MODELS_BLOCK, "") if module else DEFAULT_CONFIG
     if diagram_theme is not None:
         theme = theme_name(theme_id(diagram_theme, "--diagram-theme"))
         text = text.replace("  theme: neutral-default\n", f"  theme: {theme}\n", 1)
@@ -244,21 +272,22 @@ def save_tools(root: Path, ids: list[str]) -> None:
         raise ConfigError(f"could not save the tools in {WORKFLOW_DIR}/{CONFIG_FILE} automatically; set them by hand:\n{entry}")
 
 
-# @req REQ-PROJ-025, REQ-PROJ-035
+# @req REQ-PROJ-025, REQ-PROJ-038
 def set_config_value(root: Path, key: str, value: str) -> None:
     """
     Set ``key`` (one of ``SETTABLE_KEYS``) to ``value`` in the config at ``root``, keeping the user's comments.
 
-    An empty ``value`` clears the key (``branch_per_change`` takes only ``true`` or ``false``). The file is
-    edited as text and reloaded; when it does not load with just that key changed, it is restored. Raises
-    ``ConfigError`` for an unknown key, a context over ``MAX_CONTEXT_BYTES``, a ``branch_per_change`` that is
-    not ``true`` or ``false``, a ``test_scoped`` without ``{paths}``, a ``telemetry.langfuse`` that is not ``true`` or
-    ``false``, a ``telemetry.host`` that is not an http(s) URL, or an edit that does not load back. Implements REQ-PROJ-025, REQ-PROJ-032.
+    An empty ``value`` clears the key (``branch_per_change`` takes only ``true`` or ``false``; a ``models.<key>``
+    line is removed). The file is edited as text and reloaded; when it does not load with just that key changed,
+    it is restored. Raises ``ConfigError`` for ``harness.model`` (``HARNESS_MODEL_REFUSED``), an unknown key, a
+    context over ``MAX_CONTEXT_BYTES``, a ``branch_per_change`` that is not ``true`` or ``false``, a ``test_scoped``
+    without ``{paths}``, a ``telemetry.langfuse`` that is not ``true`` or ``false``, a ``telemetry.host`` that is not
+    an http(s) URL, or an edit that does not load back. Implements REQ-PROJ-025, REQ-PROJ-032, REQ-PROJ-038.
     """
+    if key == "harness.model":  # ahead of the unknown key, so the error says what to set instead
+        raise ConfigError(HARNESS_MODEL_REFUSED)
     if key not in SETTABLE_KEYS:
         raise ConfigError(f"unknown config key '{key}'; use one of: {', '.join(SETTABLE_KEYS)}")
-    if key.startswith("models."):
-        raise NotImplementedError  # stub: models.<key> is written by the code half of implement
     if key == "telemetry.langfuse" and value not in ("true", "false"):
         raise ConfigError("telemetry.langfuse must be true or false")
     if key == "telemetry.host":
@@ -284,8 +313,12 @@ def set_config_value(root: Path, key: str, value: str) -> None:
         _set_context(lines, text)
     elif key == "branch_per_change":
         _set_top_line(lines, key, value)
-    elif key == "harness.model" and not value:
-        _remove_block_entry(lines, "harness", "model")
+    elif key.startswith("models.") and not value:
+        # A models entry may not be empty: clearing removes its line, and the block once it is empty.
+        field, name = key.split(".")
+        _remove_block_entry(lines, field, name)
+        block = before.get(field)
+        expected = {k: v for k, v in (block if isinstance(block, dict) else {}).items() if k != name}
     else:
         field, name = key.split(".")
         _set_block_line(lines, field, name, value, literal=key == "telemetry.langfuse")
@@ -294,7 +327,9 @@ def set_config_value(root: Path, key: str, value: str) -> None:
         expected = {**(block if isinstance(block, dict) else {}), name: written}
     config_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    after = {k: v for k, v in before.items() if k != "harness"} if key == "harness.model" and not value else {**before, field: expected}
+    after = {**before, field: expected}
+    if field == "models" and not expected:
+        after.pop(field)  # the block went with its last entry
     try:
         load_config(root)
         ok = yaml.safe_load(read_text(config_file)) == after
@@ -347,7 +382,7 @@ def _set_block_line(lines: list[str], block: str, name: str, value: str, literal
     lines += ["", f"{block}:", f"  {entry}"]
 
 
-# @req REQ-PROJ-035
+# @req REQ-PROJ-038
 def _remove_block_entry(lines: list[str], block: str, name: str) -> None:
     """
     Remove ``name``'s line from the ``block:`` mapping, and the ``block:`` line too once it holds nothing else.
