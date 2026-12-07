@@ -1,6 +1,6 @@
 name: model-per-phase
 created: '2026-12-06T23:52:53'
-phase: review
+phase: design
 specified:
   REQ-CLI-028: 1161413cb523
   REQ-CLI-013: ffb15fbb410c
@@ -16,3 +16,6 @@ specified:
   REQ-PROJ-009: 31582800d0f3
   REQ-PROJ-025: aa6347f4c148
   REQ-PROJ-035: da9de1f2d957
+dirty:
+  .specworks/changes/active/model-per-phase/autopilot.md: ab122e645b28e947517414cb7a1675efe7065257be7c758ed257c0ee43c73ae1
+  .specworks/changes/active/model-per-phase/review.md: 9316a5b96c17bbf1704e84ecdd386a1c4111747e263dde7f3d88508171ff6b72

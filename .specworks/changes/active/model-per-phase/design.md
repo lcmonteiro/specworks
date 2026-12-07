@@ -106,7 +106,9 @@ project write the same default config for the module, and a module's config
 with `models` is refused (AC-PROJ-003.14), so `module add` failed. The block is
 kept apart as `MODELS_BLOCK`, and `write_default_config(root, theme, *,
 module=False)` leaves it out of a module's config (`ensure_module_config`
-passes `module=True`). Not yet agreed with the user: review checks it.
+passes `module=True`). Agreed with the user in review (R3): a module's config
+is written without the block, as it is without `tools`, `telemetry` and
+`harness`, rather than letting `models:` into a module's config.
 
 ### D7 Copilot's list is read once and picked from by pure functions
 
@@ -190,6 +192,10 @@ Agreed with the user
   for every `MODEL_KEYS` and loses `harness.model`; `set_config_value(root, key, value)`
   unchanged in signature; `DEFAULT_CONFIG` gains the `models:` block
   (REQ-PROJ-009, REQ-PROJ-025, REQ-PROJ-038)
+- `src/specworks/core/config_file.py`: `MODELS_BLOCK: str` (the `models:` block of
+  `DEFAULT_CONFIG`); `write_default_config(root: Path, diagram_theme: str | None = None, *, module: bool = False) -> Path`
+  gains `module`, which leaves `MODELS_BLOCK` out of a module's config; existing
+  callers keep the top level's config (REQ-PROJ-009, REQ-PROJ-003)
 - `src/specworks/cli/project.py`: `specworks model <phase> [--json]` →
   `{"phase", "model", "source", "claude"}` plus `"warning"` when set; text:
   the model or `no model is named for <phase>`, the warning on stderr;
@@ -232,6 +238,13 @@ command in `project.py` on dependencies it already has (no structural change).
   set a model id; recorded as a hard decision in `autopilot.md` D1/D3.
 - [Copilot's model ids change shape] -> matching is by word and version, not
   by an exact id, and a miss fails at start naming the alias, never mid-chat.
+- [A project first made standalone by `init` (or `init --no-link`) holds the
+  `models:` block, so `specworks module add <it>` refuses it ("'models' is set
+  in the top level's config, not in a module's; remove it") until the block is
+  deleted by hand; before this change the default config held no top-level-only
+  key] -> the error names the key and says to remove it; accepted in review
+  (R3, autopilot.md D5) over dropping the block on `module add` or allowing
+  `models:` in a module's config.
 - [`PHASE_KEYS` drifts from the skills] -> the test of AC-PROJ-037.9 fails.
 - [Tests that call `model_from_env` or `set_config_value(..., "harness.model")`]
   -> the test half rewrites them to the new API; REQ-PROJ-035's tests are
