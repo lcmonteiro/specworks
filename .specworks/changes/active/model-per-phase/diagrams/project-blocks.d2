@@ -1,0 +1,38 @@
+direction: right
+
+project: project (src/specworks/core) {
+  config: config.py {
+    tooltip: "Config.telemetry, Config.harness (deprecated), Config.models; PHASE_KEYS, MODEL_KEYS; refused in a module"
+  }
+  models: "models.py (phase_model, PhaseModel, claude_alias)" {
+    tooltip: "models.PHASE -> models.default -> SPECWORKS_MODEL_MODEL -> harness.model (no models block) -> none"
+  }
+  config_file: config_file.py {
+    tooltip: "default config (models: default opus, test and code sonnet); config set telemetry.*, models.*; harness.model refused"
+  }
+  events: events.py {
+    tooltip: "record_event, read_unsent, mark_sent, trace_id, session_id"
+  }
+  changes: changes.py {
+    tooltip: "Change: path, name, created"
+  }
+  log: "<change>/events.jsonl + events.sent + .gitignore" {
+    shape: page
+  }
+
+  models -> config: "top level's models and harness blocks, phase keys"
+  config_file -> config: "reloads to check, model keys"
+  events -> changes: change folder, created
+  events -> log: appends, reads, counts sent
+}
+
+env: "SPECWORKS_MODEL_MODEL" {
+  shape: page
+}
+callers: cli and integrations
+model_callers: "cli (model command) and harness"
+
+project.models -> env: fallback model
+callers -> project.config: telemetry settings
+callers -> project.events: record, unsent, mark sent, trace ID
+model_callers -> project.models: "phase key in; model, source, Claude alias, warning out"

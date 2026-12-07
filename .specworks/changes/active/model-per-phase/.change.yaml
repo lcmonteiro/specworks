@@ -1,3 +1,5 @@
 name: model-per-phase
 created: '2026-12-06T23:52:53'
-phase: refine
+phase: specify
+dirty:
+  .specworks/changes/active/model-per-phase/autopilot.md: 978ffdfc40c20a5b6a0d0538633cccf0b48312f0fef9e5c6050cf1a6dd9a76de
