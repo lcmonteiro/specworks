@@ -4,7 +4,7 @@ import pytest
 
 from helpers import init_repo, set_saved_tools
 from specworks.core.config import load_config
-from specworks.core.config_file import save_tools
+from specworks.core.config_file import MODELS_BLOCK, save_tools
 from specworks.core.errors import ConfigError
 from specworks.core.workspace import load_workspace
 from support.modules import make_workspace, run, run_json
@@ -223,6 +223,8 @@ def test_a_folder_linked_as_a_module_twice_is_refused(workspace):
 # @ac AC-PROJ-006.8
 def test_a_module_listed_past_the_module_that_contains_it_is_refused(workspace):
     run("init", "services/billing/sub", "--no-link", "--no-skills")
+    sub = workspace / "services/billing/sub/.specworks/config.yml"  # standalone, so it holds `models:`, which a module may not set
+    sub.write_text(sub.read_text(encoding="utf-8").replace(MODELS_BLOCK, ""), encoding="utf-8")
     cfg = workspace / ".specworks/config.yml"
     cfg.write_text(cfg.read_text().replace("\nmodules:\n", "\nmodules:\n  sub: services/billing/sub\n", 1))
     code, data = run_json("context")
