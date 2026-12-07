@@ -48,3 +48,5 @@ Started in refine on 2026-12-07.
 - **Why**: a yes/no question that starts the next cycle
 - **Hard**: yes - a second cycle
 - **Undo**: none needed; the cycle only carries out R1-R3
+
+## Stop: validate passed
