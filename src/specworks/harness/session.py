@@ -4,6 +4,7 @@ The harness session: the user, one skill peer per packaged skill, the git backen
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from chatinho import ChatSession, WorkspaceCommand
@@ -11,7 +12,7 @@ from langchain_core.language_models import BaseChatModel
 
 from specworks.core.workspace import Workspace
 from specworks.harness.backend import GitBackend
-from specworks.harness.model import model_from_env
+from specworks.harness.model import models_from_env
 from specworks.harness.peers import PEERS, worktree_peers
 from specworks.harness.router import HarnessRouter, router_endpoint
 from specworks.harness.workspaces import MergeCommand, SpecworksWorktrees
@@ -22,12 +23,16 @@ from specworks.harness.workspaces import MergeCommand, SpecworksWorktrees
 # @req REQ-HARNESS-014
 # @req REQ-HARNESS-015
 # @req REQ-CLI-022
-def build_harness(ws: Workspace, model: BaseChatModel, *, frontend: Any = None) -> ChatSession:
+def build_harness(ws: Workspace, model: BaseChatModel, *, models: Mapping[str, BaseChatModel] | None = None, frontend: Any = None) -> ChatSession:
     """
     The harness session, with an empty conversation and nothing said for the user; ``frontend=None`` builds the terminal.
 
+    ``model`` is the router's, and any peer's that ``models`` (peer name -> chat model) does not name.
+
     Implements REQ-HARNESS-001, REQ-HARNESS-006, REQ-HARNESS-014, REQ-HARNESS-015, REQ-CLI-022.
     """
+    if models:
+        raise NotImplementedError  # stub: a model per peer is built by the code half of implement
     module = ws.current
     names = [cls.name for cls in PEERS]
     provider = SpecworksWorktrees(ws, worktree_peers(PEERS))
@@ -50,7 +55,7 @@ def build_harness(ws: Workspace, model: BaseChatModel, *, frontend: Any = None) 
 # @req REQ-CLI-022
 def run_harness(ws: Workspace) -> None:
     """
-    Read the model (``model_from_env()``, before anything opens), then build and run the harness. Implements REQ-CLI-022.
+    Read the models (``models_from_env()``, before anything opens), then build and run the harness. Implements REQ-CLI-022.
     """
-    model = model_from_env(root=ws.root)
-    build_harness(ws, model).run()
+    models = models_from_env([cls.name for cls in PEERS], root=ws.root)
+    build_harness(ws, models.default, models=models.peers).run()

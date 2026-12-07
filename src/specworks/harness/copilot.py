@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -151,6 +151,14 @@ class CopilotSession:
         """
         return self._api_base
 
+    def models(self) -> list[dict[str, Any]] | None:
+        """
+        The well-formed entries of ``<api base>/models``, asked once with the session token; None for any failure or unexpected answer.
+
+        Implements REQ-HARNESS-013, REQ-HARNESS-017.
+        """
+        raise NotImplementedError
+
     # @req REQ-HARNESS-013
     def default_model(self) -> str | None:
         """
@@ -238,6 +246,24 @@ def device_login(
                 raise CopilotLoginError("could not finish the GitHub device login")
             return Login(token, ghe_host)
     raise CopilotLoginError("the GitHub login code expired")
+
+
+def default_model_of(entries: Sequence[dict[str, Any]]) -> str | None:
+    """
+    The id of the entry marked as the default chat model, else the first usable one (a versatile one first), else None.
+
+    Implements REQ-HARNESS-013.
+    """
+    raise NotImplementedError
+
+
+def resolve_alias(alias: str, entries: Sequence[dict[str, Any]]) -> str | None:
+    """
+    The id of the usable entry whose id holds ``alias`` as a word, the highest version winning (the earlier on a tie); None when none matches.
+
+    Implements REQ-HARNESS-017.
+    """
+    return None  # stub: not implemented yet (the code half of implement)
 
 
 def _usable(entry: dict[str, Any]) -> bool:

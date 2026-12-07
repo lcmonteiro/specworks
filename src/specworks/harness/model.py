@@ -1,25 +1,24 @@
 """
-The harness's chat model, read from the ``SPECWORKS_MODEL_*`` variables; a key's value is never shown.
+The harness's chat models, one per phase peer, from the top level's ``models:`` block and the ``SPECWORKS_MODEL_*`` variables; a key's value is never shown.
 """
 
 from __future__ import annotations
 
-import os
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
 from langchain_core.language_models import BaseChatModel
 
-from specworks.core.config import CONFIG_FILE, WORKFLOW_DIR, is_config_file, load_config
 from specworks.core.errors import SpecworksError
-from specworks.harness.copilot import EDITOR_HEADERS, CopilotSession
+from specworks.core.models import MODEL_ENV
 from specworks.harness.logins import LoginStore
 
 MODEL_KEY = "SPECWORKS_MODEL_API_KEY"
-MODEL_NAME = "SPECWORKS_MODEL_MODEL"
+MODEL_NAME = MODEL_ENV
 MODEL_BASE_URL = "SPECWORKS_MODEL_BASE_URL"
-MODEL_CONFIG_KEY = "harness.model"  # the top level config's model, used when MODEL_NAME is not set
+MODEL_CONFIG_KEY = "harness.model"  # the deprecated top level config's model, used when MODEL_NAME is not set and there is no models block
 
 
 # @req REQ-HARNESS-010
@@ -30,60 +29,58 @@ class ModelSettingsError(SpecworksError):
 
     def __init__(self, variable: str) -> None:
         if variable == MODEL_NAME:
-            message = f"{MODEL_NAME} is not set and the config has no {MODEL_CONFIG_KEY}"
+            message = f"no model: set models.default in the config or {MODEL_NAME}"
         else:
             message = f"{variable} is not set" + (" (or run `specworks login copilot`)" if variable == MODEL_KEY else "")
         super().__init__(message)
         self.variable = variable
 
 
-def _config_model(root: Path | None) -> str:
+class ModelAliasError(ModelSettingsError):
     """
-    ``harness.model`` of the config at ``root``; empty when there is no root, no config or no model.
+    A setting names a Claude Code alias the harness cannot resolve: no Copilot model list (``listed`` False) or no usable match in it.
+
+    The message names the setting and the alias, never a key. Implements REQ-HARNESS-017.
     """
-    if root is None or not is_config_file(root / WORKFLOW_DIR / CONFIG_FILE):
-        return ""
-    harness = load_config(root).harness
-    return harness.model if harness is not None else ""
+
+    def __init__(self, setting: str, alias: str, *, listed: bool) -> None:
+        if listed:
+            message = f"{setting} is the alias {alias}, and no usable model of the Copilot model list matches it; set a model id instead"
+        else:
+            message = f"{setting} is the alias {alias}, which needs a stored Copilot login to resolve (specworks login copilot); set a model id instead"
+        SpecworksError.__init__(self, message)
+        self.variable = setting
+        self.setting = setting
+        self.alias = alias
+        self.listed = listed
 
 
-# @req REQ-HARNESS-010
-# @req REQ-HARNESS-012
-# @req REQ-HARNESS-013
-def model_from_env(
+@dataclass
+class HarnessModels:
+    """
+    The harness's chat models: the ``default`` one (the router's, and any peer's with no model of its own), each peer's by name, and the
+    deprecation warning to show before the chat opens. Implements REQ-HARNESS-010.
+    """
+
+    default: BaseChatModel
+    peers: dict[str, BaseChatModel]
+    warning: str | None
+
+
+def models_from_env(
+    names: Sequence[str],
     env: Mapping[str, str] | None = None,
     *,
     root: Path | None = None,
     store: LoginStore | None = None,
     client: httpx.Client | None = None,
-) -> BaseChatModel:
+) -> HarnessModels:
     """
-    An OpenAI-compatible chat model from ``env`` (``os.environ`` when None).
+    The chat models of ``default`` and each peer of ``names``, from the top level's config at ``root`` and ``env`` (``os.environ`` when None).
 
-    The model is ``MODEL_NAME``, else ``harness.model`` of the config at ``root``, else, with a stored login, Copilot's default chat model.
-    Raises ``ModelSettingsError`` for a missing or empty ``MODEL_KEY`` with no stored login, then for no model from any of these. When the
-    key is missing or empty, the stored Copilot login of ``root`` (``store``, ``client``) is used instead, and the error says to run
-    ``specworks login copilot``. Implements REQ-HARNESS-010, REQ-HARNESS-012, REQ-HARNESS-013.
+    Each model is ``phase_model``'s; with a stored login, Copilot's model list is asked once, for a missing model (its default chat model)
+    and for the aliases. One chat model is built per distinct model name, on the same key or session token, base URL and headers. Raises
+    ``ModelSettingsError`` for a missing key with no login, then for no model, and ``ModelAliasError`` for an alias it cannot resolve, all
+    before the chat opens. Implements REQ-HARNESS-010, REQ-HARNESS-012, REQ-HARNESS-013, REQ-HARNESS-017.
     """
-    env = os.environ if env is None else env
-    explicit_key = bool(env.get(MODEL_KEY, "").strip())
-    # An explicit key wins: the stored logins are then neither read nor used.
-    login = None if explicit_key else (LoginStore() if store is None else store).find(root)
-    if not explicit_key and login is None:
-        raise ModelSettingsError(MODEL_KEY)
-    name = env.get(MODEL_NAME, "").strip() or _config_model(root)
-    if not name and login is None:
-        raise ModelSettingsError(MODEL_NAME)
-    from langchain_openai import ChatOpenAI  # here, so building the model is the only place that needs it
-    from pydantic import SecretStr
-
-    base_url = env.get(MODEL_BASE_URL) or None
-    if login is None:
-        # The key is a SecretStr, so the model's repr and its errors never show it.
-        return ChatOpenAI(model=name, api_key=SecretStr(env[MODEL_KEY]), base_url=base_url)
-    session = CopilotSession(login, client=client)
-    session.token()  # the first exchange gives the API base, and fails now, not mid-chat, for a login GitHub no longer accepts
-    name = name or session.default_model() or ""
-    if not name:
-        raise ModelSettingsError(MODEL_NAME)
-    return ChatOpenAI(model=name, api_key=session.token, base_url=base_url or session.api_base, default_headers=EDITOR_HEADERS)
+    raise NotImplementedError

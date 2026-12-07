@@ -15,6 +15,7 @@ from specworks.core.config import (
     COMMAND_KEYS,
     CONFIG_FILE,
     MAX_CONTEXT_BYTES,
+    MODEL_KEYS,
     SCOPED_TEST_KEY,
     TELEMETRY_KEYS,
     WORKFLOW_DIR,
@@ -29,7 +30,7 @@ from specworks.core.config import (
 from specworks.core.files import read_text
 from specworks.core.validators import validate_capability_name, validate_module_name, validate_prefix, validate_relative
 
-SETTABLE_KEYS: tuple[str, ...] = ("context", *(f"commands.{key}" for key in COMMAND_KEYS), "branch_per_change", *(f"telemetry.{key}" for key in TELEMETRY_KEYS), "harness.model")
+SETTABLE_KEYS: tuple[str, ...] = ("context", *(f"commands.{key}" for key in COMMAND_KEYS), "branch_per_change", *(f"telemetry.{key}" for key in TELEMETRY_KEYS), *(f"models.{key}" for key in MODEL_KEYS))
 """
 The keys `specworks config set` writes, in the order an error names them. Implements REQ-PROJ-025.
 """
@@ -256,6 +257,8 @@ def set_config_value(root: Path, key: str, value: str) -> None:
     """
     if key not in SETTABLE_KEYS:
         raise ConfigError(f"unknown config key '{key}'; use one of: {', '.join(SETTABLE_KEYS)}")
+    if key.startswith("models."):
+        raise NotImplementedError  # stub: models.<key> is written by the code half of implement
     if key == "telemetry.langfuse" and value not in ("true", "false"):
         raise ConfigError("telemetry.langfuse must be true or false")
     if key == "telemetry.host":

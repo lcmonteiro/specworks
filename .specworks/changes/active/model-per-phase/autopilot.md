@@ -24,3 +24,11 @@ Started in refine on 2026-12-07.
 - **Why**: a yes/no question that continues the flow
 - **Hard**: yes - settles product intent; with D1, a raw API key and the config `init` writes, the harness refuses to start until the aliases are replaced by real ids (AC-CLI-022.9), and `config set harness.model` is refused (BREAKING)
 - **Undo**: back to specify: edit the delta specs in specs/{project,cli,harness}/spec.md
+
+## D4 design: create this API as stubs?
+
+- **Options**: yes / no
+- **Chosen**: yes (design.md `## Interfaces`: Agreed with the user)
+- **Why**: a yes/no question that agrees to the API
+- **Hard**: yes - settles the API; BREAKING: `config set harness.model` refused, `model_from_env` removed from the harness package (replaced by `models_from_env`)
+- **Undo**: back to design: change `## Interfaces` in design.md and the stubs

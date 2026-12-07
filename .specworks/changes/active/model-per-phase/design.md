@@ -168,6 +168,8 @@ The fixed prompt itself does not change. Skill text: untagged tests in
 
 ## Interfaces
 
+Agreed with the user
+
 - `src/specworks/core/config.py`: `PHASE_KEYS: tuple[str, ...]`,
   `MODEL_KEYS: tuple[str, ...]`, `load_models(raw: object, present: bool) -> dict[str, str] | None`,
   `Config.models: dict[str, str] | None` (REQ-PROJ-003)
@@ -196,6 +198,9 @@ The fixed prompt itself does not change. Skill text: untagged tests in
   `@dataclass HarnessModels(default: BaseChatModel, peers: dict[str, BaseChatModel], warning: str | None)`,
   `models_from_env(names: Sequence[str], env: Mapping[str, str] | None = None, *, root: Path | None = None, store: LoginStore | None = None, client: httpx.Client | None = None) -> HarnessModels`;
   `model_from_env` removed (REQ-HARNESS-010, REQ-HARNESS-013, REQ-HARNESS-017)
+- `src/specworks/harness/__init__.py`: `__all__` drops `model_from_env` and
+  exports `models_from_env`, `HarnessModels` and `ModelAliasError` beside
+  `ModelSettingsError`, `build_harness` and `run_harness` (REQ-HARNESS-010)
 - `src/specworks/harness/session.py`: `build_harness(ws, model, *, models: Mapping[str, BaseChatModel] | None = None, frontend=None)`;
   `run_harness(ws)` writes the warning to stderr, then builds with
   `models_from_env([cls.name for cls in PEERS], root=ws.root)` (REQ-HARNESS-002,

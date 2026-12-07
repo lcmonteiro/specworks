@@ -406,6 +406,18 @@ def capability_add(
     emit(data, as_json, text + (f"\ncreated {data['created']}" if data["created"] else ""))
 
 
+@app.command()
+def model(
+    phase: str = typer.Argument(..., help="default, or a skill's name without specworks- (refine, specify, design, test, code, review, ...)."),
+    as_json: bool = JsonOpt,
+) -> None:
+    """
+    Print the model a phase uses, from the top level's models block or SPECWORKS_MODEL_MODEL, and its Claude Code alias. Implements REQ-CLI-028.
+    """
+    # Stub: the lookup (phase_model) and its output are written by the code half of implement.
+    emit({"phase": phase}, as_json, phase)
+
+
 # @req REQ-CLI-013
 @config_app.command("set")
 def config_set(
