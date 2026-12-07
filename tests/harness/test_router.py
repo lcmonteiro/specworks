@@ -19,10 +19,12 @@ from harness.scripted import ScriptedModel, User, call, chat, new_change, peer_i
 from specworks.harness import session as session_module
 from specworks.harness.copilot import EDITOR_HEADERS, CopilotSession
 from specworks.harness.logins import Login
-from specworks.harness.model import MODEL_BASE_URL, MODEL_KEY, MODEL_NAME, model_from_env
+from specworks.harness.model import MODEL_BASE_URL, MODEL_KEY, MODEL_NAME, models_from_env
+from specworks.harness.peers import PEERS
 from specworks.harness.router import FALLBACK, HarnessRouter, router_endpoint
 from specworks.tools.skills import packaged_skills, read_skill
 from support.copilot import Clock, FakeGitHub
+from support.models import set_blocks
 
 KEY = "sk-secret"
 SETTINGS = {MODEL_KEY: KEY, MODEL_NAME: "gpt-test", MODEL_BASE_URL: "http://127.0.0.1:9/v1"}
@@ -233,8 +235,8 @@ def route_once(endpoint, headers):
 
 
 # @ac AC-HARNESS-015.1
-def test_ac_harness_015_1_the_peers_model_and_key():
-    model = model_from_env(SETTINGS)
+def test_ac_harness_015_1_the_peers_model_and_key(tmp_path):
+    model = models_from_env([cls.name for cls in PEERS], SETTINGS, root=set_blocks(tmp_path / "project")).default
     client, request = route_once(*router_endpoint(model))
     assert client.base_url == "http://127.0.0.1:9/v1"
     assert client.api_key == KEY
@@ -294,6 +296,27 @@ def test_ac_harness_015_4_the_key_never_shown(project, ws, monkeypatch, caplog):
     assert read_chat(change), "the conversation is written"
     assert KEY not in (change.path / "chat.jsonl").read_text(encoding="utf-8")
     assert repr(endpoint).count(KEY) == 0
+
+
+# @ac AC-HARNESS-015.5
+def test_ac_harness_015_5_the_default_model_not_a_phases(project, ws, monkeypatch):
+    set_blocks(project, "models: {default: gpt-4.1, pilot: o3, test: o4-mini}\n")
+    env = {MODEL_KEY: KEY, MODEL_BASE_URL: "http://127.0.0.1:9/v1"}
+    models = models_from_env([cls.name for cls in PEERS], env, root=project)
+    given = []
+    real = session_module.router_endpoint
+
+    def spy(model):
+        given.append(model)
+        return real(model)
+
+    monkeypatch.setattr(session_module, "router_endpoint", spy)
+    session_module.build_harness(ws, models.default, models=models.peers, frontend=User())
+    [model] = given
+    assert model.model_name == "gpt-4.1"
+    client, request = route_once(*real(model))
+    assert request["model"] == "gpt-4.1"
+    assert client.api_key == KEY
 
 
 # --- REQ-HARNESS-016 -------------------------------------------------------------

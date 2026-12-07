@@ -1,5 +1,6 @@
 """
-The harness's model, read from the SPECWORKS_MODEL_* variables, and a key that is never shown (REQ-HARNESS-010).
+The harness's models, one per phase peer, from the models block and the SPECWORKS_MODEL_* variables, and a key that is never shown
+(REQ-HARNESS-002, REQ-HARNESS-010, REQ-HARNESS-012, REQ-HARNESS-013).
 """
 
 import asyncio
@@ -11,44 +12,70 @@ import openai
 import pytest
 from langchain_openai import ChatOpenAI
 
-from harness.scripted import ScriptedModel, chat, new_change, read_chat, touches
-from specworks.harness import ModelSettingsError, model_from_env
+from harness.scripted import ScriptedModel, chat, new_change, peer_id, read_chat, touches
+from specworks.harness import HarnessModels, ModelSettingsError, models_from_env
 from specworks.harness.confine import shell_env
 from specworks.harness.logins import Login, LoginStore
-from specworks.harness.model import MODEL_BASE_URL, MODEL_CONFIG_KEY, MODEL_KEY, MODEL_NAME
+from specworks.harness.model import MODEL_BASE_URL, MODEL_KEY, MODEL_NAME
+from specworks.harness.peers import PEERS
 from specworks.harness.workspaces import SpecworksWorktrees
 from support.copilot import Clock, FakeGitHub
+from support.models import set_blocks
 
 KEY = "sk-secret"
 SETTINGS = {MODEL_KEY: KEY, MODEL_NAME: "gpt-test", MODEL_BASE_URL: "http://127.0.0.1:9/v1"}
-NO_MODEL = "SPECWORKS_MODEL_MODEL is not set and the config has no harness.model"
+NO_MODEL = "no model: set models.default in the config or SPECWORKS_MODEL_MODEL"
+NAMES = [cls.name for cls in PEERS]
 
 
 def with_harness_model(root, model):
     """
-    ``root`` as a project whose top level's config sets ``harness.model`` to ``model``.
+    ``root`` as a project whose top level's config sets ``harness.model`` to ``model``, with no models block.
     """
-    config = root / ".specworks" / "config.yml"
-    config.parent.mkdir(parents=True, exist_ok=True)
-    config.write_text(f"specworks: 1\nharness:\n  model: {model}\n", encoding="utf-8")
-    return root
+    return set_blocks(root, f"harness:\n  model: {model}\n")
+
+
+def model_of(models, name):
+    """
+    The chat model the peer ``name`` runs on: its own, else the default one.
+    """
+    return models.peers.get(name, models.default)
+
+
+def every(models):
+    """
+    The default chat model, then each peer's, in the order of ``NAMES``.
+    """
+    return [models.default, *(model_of(models, name) for name in NAMES)]
+
+
+def names_of(models):
+    return {m.model_name for m in every(models)}
+
+
+def build(env, root, **kwargs):
+    return models_from_env(NAMES, env, root=root, **kwargs)
 
 
 # @ac AC-HARNESS-010.1
-def test_ac_harness_010_1_read_from_the_environment():
-    model = model_from_env(dict(SETTINGS))
-    assert isinstance(model, ChatOpenAI)
-    assert model.model_name == "gpt-test"
-    assert str(model.openai_api_base) == "http://127.0.0.1:9/v1"
-    assert model.openai_api_key is not None and model.openai_api_key.get_secret_value() == KEY
+def test_ac_harness_010_1_read_from_the_environment(tmp_path):
+    models = build(dict(SETTINGS), set_blocks(tmp_path / "project"))
+    assert isinstance(models, HarnessModels)
+    assert models.warning is None
+    for model in every(models):
+        assert isinstance(model, ChatOpenAI)
+        assert model.model_name == "gpt-test"
+        assert str(model.openai_api_base) == "http://127.0.0.1:9/v1"
+        assert model.openai_api_key is not None and model.openai_api_key.get_secret_value() == KEY
 
 
 # @ac AC-HARNESS-010.1
-def test_ac_harness_010_1_os_environ_by_default(monkeypatch):
+def test_ac_harness_010_1_os_environ_by_default(tmp_path, monkeypatch):
     for name, value in SETTINGS.items():
         monkeypatch.setenv(name, value)
-    model = model_from_env()
-    assert model.model_name == "gpt-test" and model.openai_api_key.get_secret_value() == KEY
+    models = models_from_env(NAMES, root=set_blocks(tmp_path / "project"))
+    assert names_of(models) == {"gpt-test"}
+    assert all(m.openai_api_key.get_secret_value() == KEY for m in every(models))
 
 
 # @ac AC-HARNESS-010.2
@@ -61,47 +88,80 @@ def test_ac_harness_010_2_a_missing_variable(variable, value, tmp_path):
     else:
         env[variable] = value
     with pytest.raises(ModelSettingsError) as error:
-        model_from_env(env, store=LoginStore(tmp_path / "no-logins"))
+        build(env, set_blocks(tmp_path / "project"), store=LoginStore(tmp_path / "no-logins"))
     assert error.value.variable == variable
     assert variable in str(error.value)
     assert KEY not in str(error.value)
     assert ("specworks login copilot" in str(error.value)) == (variable == MODEL_KEY)
     if variable == MODEL_NAME:
-        assert NO_MODEL in str(error.value) and MODEL_CONFIG_KEY in str(error.value)
+        assert str(error.value) == NO_MODEL and "models.default" in str(error.value)
+
+
+# @ac AC-HARNESS-010.2
+def test_ac_harness_010_2_the_key_is_checked_first(tmp_path):
+    # No key and an alias the key could not resolve: the key's error comes first.
+    root = set_blocks(tmp_path / "project", "models: {default: sonnet}\n")
+    with pytest.raises(ModelSettingsError) as error:
+        build({}, root, store=LoginStore(tmp_path / "no-logins"))
+    assert error.value.variable == MODEL_KEY
 
 
 # @ac AC-HARNESS-010.2
 def test_ac_harness_010_2_no_model_in_a_project_without_one(tmp_path):
-    root = tmp_path / "project"
-    (root / ".specworks").mkdir(parents=True)
-    (root / ".specworks" / "config.yml").write_text("specworks: 1\n", encoding="utf-8")
-    env = {MODEL_KEY: KEY}
+    root = set_blocks(tmp_path / "project")
     with pytest.raises(ModelSettingsError) as error:
-        model_from_env(env, root=root, store=LoginStore(tmp_path / "no-logins"))
-    assert NO_MODEL in str(error.value)
+        build({MODEL_KEY: KEY}, root, store=LoginStore(tmp_path / "no-logins"))
+    assert str(error.value) == NO_MODEL
     assert KEY not in str(error.value)
 
 
 # @ac AC-HARNESS-010.5
 def test_ac_harness_010_5_the_model_from_the_config(tmp_path):
     root = with_harness_model(tmp_path / "project", "gpt-4.1")
-    model = model_from_env({MODEL_KEY: KEY}, root=root, store=LoginStore(tmp_path / "no-logins"))
-    assert model.model_name == "gpt-4.1"
-    assert model.openai_api_key.get_secret_value() == KEY
+    models = build({MODEL_KEY: KEY}, root, store=LoginStore(tmp_path / "no-logins"))
+    assert names_of(models) == {"gpt-4.1"}
+    assert all(m.openai_api_key.get_secret_value() == KEY for m in every(models))
 
 
 # @ac AC-HARNESS-010.5
 def test_ac_harness_010_5_an_empty_variable_falls_back_to_the_config(tmp_path):
     root = with_harness_model(tmp_path / "project", "gpt-4.1")
-    model = model_from_env({MODEL_KEY: KEY, MODEL_NAME: "  "}, root=root, store=LoginStore(tmp_path / "no-logins"))
-    assert model.model_name == "gpt-4.1"
+    models = build({MODEL_KEY: KEY, MODEL_NAME: "  "}, root, store=LoginStore(tmp_path / "no-logins"))
+    assert names_of(models) == {"gpt-4.1"}
 
 
 # @ac AC-HARNESS-010.6
 def test_ac_harness_010_6_the_variable_wins_over_the_config(tmp_path):
     root = with_harness_model(tmp_path / "project", "gpt-4.1")
-    model = model_from_env({MODEL_KEY: KEY, MODEL_NAME: "o3"}, root=root, store=LoginStore(tmp_path / "no-logins"))
-    assert model.model_name == "o3"
+    models = build({MODEL_KEY: KEY, MODEL_NAME: "o3"}, root, store=LoginStore(tmp_path / "no-logins"))
+    assert names_of(models) == {"o3"}
+
+
+# @ac AC-HARNESS-010.7
+def test_ac_harness_010_7_a_model_per_phase(tmp_path):
+    root = set_blocks(tmp_path / "project", "models: {default: gpt-4.1, review: o4-mini}\n")
+    models = build({**SETTINGS, MODEL_NAME: "o3"}, root, store=LoginStore(tmp_path / "no-logins"))
+    assert model_of(models, "review").model_name == "o4-mini"
+    assert models.default.model_name == "gpt-4.1"
+    assert {model_of(models, name).model_name for name in NAMES if name != "review"} == {"gpt-4.1"}
+    for model in every(models):
+        assert str(model.openai_api_base) == "http://127.0.0.1:9/v1"
+        assert model.openai_api_key.get_secret_value() == KEY
+
+
+# @ac AC-HARNESS-002.4
+def test_ac_harness_002_4_each_peer_on_its_own_model(project, ws):
+    first = ScriptedModel(script={"test": ["testing"]})
+    other = ScriptedModel(script={"refine": ["refining"]})
+
+    async def then(session, user):
+        await user.say("and refine it", to=peer_id(session, "refine"))
+
+    _, user = chat(ws, other, models={"test": first}, say="write the tests", to="test", then=then)
+    assert first.peers_run() == ["test"]
+    assert other.peers_run() == ["refine"]
+    texts = [m.text for m in user.messages()]
+    assert "testing" in texts and "refining" in texts
 
 
 def auth_error():
@@ -167,8 +227,7 @@ class StoredLogin:
         self.base = tmp_path / "config"
         self.clock = Clock()
         self.github = FakeGitHub(now=self.clock.time, **github)
-        self.root = tmp_path / "project"
-        self.root.mkdir()
+        self.root = set_blocks(tmp_path / "project")
 
     @cached_property
     def store(self):
@@ -178,8 +237,16 @@ class StoredLogin:
         self.github.valid.add(token)
         self.store.save(scope, self.root if scope == "local" else None, Login(token))
 
+    def models(self, env=None):
+        return build(LOGIN_SETTINGS if env is None else env, self.root, store=self.store, client=self.github.client())
+
     def model(self, env=None):
-        return model_from_env(LOGIN_SETTINGS if env is None else env, root=self.root, store=self.store, client=self.github.client())
+        """
+        The default chat model, after checking every peer runs on the same model name.
+        """
+        models = self.models(env)
+        assert len(names_of(models)) == 1, names_of(models)
+        return models.default
 
 
 @pytest.fixture
@@ -321,13 +388,15 @@ def test_ac_harness_013_1_the_default_from_the_session(tmp_path):
 
 
 # @ac AC-HARNESS-013.2
-@pytest.mark.parametrize("named", ["variable", "config"])
+@pytest.mark.parametrize("named", ["variable", "harness model", "models block"])
 def test_ac_harness_013_2_no_request_when_a_model_is_named(tmp_path, named):
     login = StoredLogin(tmp_path, models=MODELS)
     login.stored()
     env = {MODEL_NAME: "o3"} if named == "variable" else {}
-    if named == "config":
+    if named == "harness model":
         with_harness_model(login.root, "o3")
+    if named == "models block":
+        set_blocks(login.root, "models: {default: o3}\n")
     model = login.model(env)
     assert model.model_name == "o3"
     assert login.github.model_requests() == []
@@ -388,3 +457,16 @@ def test_ac_harness_013_5_any_category_when_none_is_versatile(tmp_path):
     login = StoredLogin(tmp_path, models=models)
     login.stored()
     assert login.model({}).model_name == "haiku"
+
+
+# @ac AC-HARNESS-013.6
+def test_ac_harness_013_6_only_the_phases_no_setting_names(tmp_path):
+    login = StoredLogin(tmp_path, models=MODELS)
+    login.stored()
+    set_blocks(login.root, "models: {test: o3}\n")
+    models = login.models({})
+    assert model_of(models, "test").model_name == "o3"
+    assert models.default.model_name == "gpt-4.1"
+    assert {model_of(models, name).model_name for name in NAMES if name != "test"} == {"gpt-4.1"}
+    assert len(login.github.model_requests()) == 1
+    assert all(key_of(m) == login.github.last_session(OAUTH) for m in every(models))

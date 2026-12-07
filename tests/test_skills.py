@@ -1174,3 +1174,11 @@ def test_pilot_names_autopilot_in_the_primers_flow():
     )
     flow = flat(read_skill(PILOT)).split("**The flow**", 1)[1].split("- **What each step writes**", 1)[0]
     assert line in flow
+
+
+@pytest.mark.parametrize("name", ["specworks-build", "specworks-done", "specworks-autopilot"])
+def test_the_coordinators_start_each_phase_on_its_model(name):
+    # Without it every phase subagent runs on the coordinator's model, whatever the project's models block names (REQ-CLI-028).
+    text = pinned(read_skill(name))
+    assert "specworks model <phase> --json" in text
+    assert "pass its claude value as the subagent's model" in text
