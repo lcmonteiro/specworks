@@ -74,23 +74,72 @@ def test_ac_cli_022_2_no_key(harness_project, tmp_path, monkeypatch):
 
 
 
-# @ac AC-CLI-022.8
-def test_ac_cli_022_8_no_model(harness_project, tmp_path, monkeypatch):
-    import chatinho
-
+def no_logins(tmp_path, monkeypatch):
+    """
+    No stored login: every place the login store may live points at an empty folder.
+    """
     for variable in ("XDG_CONFIG_HOME", "APPDATA", "HOME", "USERPROFILE"):
         monkeypatch.setenv(variable, str(tmp_path / "no-logins"))
+
+
+# @ac AC-CLI-022.8
+def test_ac_cli_022_8_no_model(harness_project, tmp_path, monkeypatch):
+    from support.models import set_blocks
+
+    no_logins(tmp_path, monkeypatch)
+    set_blocks(harness_project)  # no models: and no harness: block
     monkeypatch.setenv("SPECWORKS_MODEL_API_KEY", "sk-secret")
     monkeypatch.delenv("SPECWORKS_MODEL_MODEL", raising=False)
-    opened = []
-    monkeypatch.setattr(chatinho.ChatSession, "run", lambda self: opened.append(self))
-    monkeypatch.setattr(chatinho.ChatSession, "start", lambda self: opened.append(self))
+    opened = opened_sessions(monkeypatch)
     result = runner.invoke(app, ["harness"])
     assert result.exit_code == 1
     assert result.stderr.startswith("error: ")
-    assert "SPECWORKS_MODEL_MODEL" in result.stderr and "harness.model" in result.stderr
+    assert "SPECWORKS_MODEL_MODEL" in result.stderr and "models.default" in result.stderr
     assert "sk-secret" not in result.stderr
     assert opened == []
+
+
+# @ac AC-CLI-022.9
+def test_ac_cli_022_9_an_alias_that_cannot_be_resolved(harness_project, tmp_path, monkeypatch):
+    no_logins(tmp_path, monkeypatch)
+    monkeypatch.setenv("SPECWORKS_MODEL_API_KEY", "sk-secret")
+    monkeypatch.delenv("SPECWORKS_MODEL_MODEL", raising=False)
+    opened = opened_sessions(monkeypatch)
+    result = runner.invoke(app, ["harness"])  # the default config written by init names aliases
+    assert result.exit_code == 1
+    assert result.stderr.startswith("error: ")
+    assert re.search(r"models\.[a-z]+ is the alias (sonnet|opus|haiku)", result.stderr), result.stderr
+    assert "sk-secret" not in result.output
+    assert opened == []
+
+
+# @ac AC-CLI-022.10
+def test_ac_cli_022_10_the_deprecated_harness_model(harness_project, tmp_path, monkeypatch):
+    import specworks.harness.session as session_module
+    from support.models import set_blocks
+
+    no_logins(tmp_path, monkeypatch)
+    set_blocks(harness_project, "harness:\n  model: gpt-4.1\n")
+    monkeypatch.setenv("SPECWORKS_MODEL_API_KEY", "sk-secret")
+    monkeypatch.delenv("SPECWORKS_MODEL_MODEL", raising=False)
+    built = []
+    real = session_module.build_harness
+
+    def spy(ws, model, **kwargs):
+        built.append((model, kwargs.get("models") or {}))
+        return real(ws, model, **kwargs)
+
+    monkeypatch.setattr(session_module, "build_harness", spy)
+    opened = opened_sessions(monkeypatch)
+    result = runner.invoke(app, ["harness"])
+    assert result.exit_code == 0, result.output
+    assert "harness.model" in result.stderr and "models.default" in result.stderr
+    assert "sk-secret" not in result.output
+    [(model, models)] = built
+    assert model.model_name == "gpt-4.1"
+    assert {m.model_name for m in models.values()} <= {"gpt-4.1"}
+    assert len(opened) == 1
+
 
 def opened_sessions(monkeypatch):
     """
@@ -124,8 +173,9 @@ def test_ac_cli_022_6_the_chat_opens_with_nothing_said(harness_project, monkeypa
 def test_ac_cli_022_6_the_command_says_nothing(harness_project, monkeypatch):
     import specworks.harness.session as session_module
     from harness.scripted import ScriptedModel
+    from specworks.harness import HarnessModels
 
-    monkeypatch.setattr(session_module, "model_from_env", lambda **_: ScriptedModel())
+    monkeypatch.setattr(session_module, "models_from_env", lambda *_, **__: HarnessModels(ScriptedModel(), {}, None))
     opened = opened_sessions(monkeypatch)
     result = runner.invoke(app, ["harness"])
     assert result.exit_code == 0, result.output

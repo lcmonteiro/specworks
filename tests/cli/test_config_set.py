@@ -5,6 +5,7 @@ import pytest
 from specworks.cli import app
 from specworks.core.config import load_config
 from support.config_set import CONFIG, entries, invoke, make_project, read, runner
+from support.models import block_lines
 
 
 @pytest.fixture
@@ -114,18 +115,28 @@ def test_ac_cli_013_7_telemetry_from_inside_a_module(project, monkeypatch):
 
 
 # @ac AC-CLI-013.8
-def test_ac_cli_013_8_the_harness_model_from_inside_a_module(project, monkeypatch):
+def test_ac_cli_013_8_a_phases_model_from_inside_a_module(project, monkeypatch):
     assert invoke("module", "add", "services/billing").exit_code == 0
     billing = project / "services/billing"
     billing_before = read(billing)
     monkeypatch.chdir(billing)
-    code, data = invoke_json("config", "set", "harness.model", "gpt-4.1")
+    code, data = invoke_json("config", "set", "models.test", "haiku")
     assert code == 0, data
-    assert entries(read(project), "model") == ["  model: gpt-4.1"]
-    harness = load_config(project).harness
-    assert harness is not None and harness.model == "gpt-4.1"
+    assert block_lines(read(project), "models", "test") == ["  test: haiku"]
+    models = load_config(project).models
+    assert models is not None and models["test"] == "haiku"
     assert read(billing) == billing_before
     assert data["config"] == CONFIG
+
+
+# @ac AC-CLI-013.9
+def test_ac_cli_013_9_the_harness_model_refused(project):
+    before = read(project)
+    code, data = invoke_json("config", "set", "harness.model", "gpt-4.1")
+    assert code == 1, data
+    assert set(data) == {"error"}
+    assert "models.default" in data["error"]
+    assert read(project) == before
 
 
 # @ac AC-CLI-013.2
