@@ -86,6 +86,11 @@ their questions, and write the answers to disk.
   Result: question <the closing question as the skill asks it, options included>
   Result: blocked <what failed, and the phase or skill it goes back to>
   ```
+- **The phase's model**: before starting each phase subagent, run
+  `specworks model <phase> --json` and pass its `claude` value as the subagent's `model`
+  (Claude Code: `Agent`'s `model`). When `claude` is null, leave the
+  parameter out: the subagent then runs on the session's model. The prompt
+  stays the fixed text above.
 - **On `Result: done`**: report its line and start the next phase.
 - **On `Result: question`**: ask the user the question as it is. Write the
   answer where the next run of the phase reads it, then start a fresh

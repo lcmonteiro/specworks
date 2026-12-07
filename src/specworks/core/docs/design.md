@@ -9,7 +9,11 @@ builds on:
   commands, diagram settings, `branch_per_change`, `tests_dir`).
 - **Config file** (`config_file.py`): writing the default config, adding
   module and capability entries, saving the AI tools a project uses, and
-  setting `commands.<key>`, `context` and `branch_per_change`.
+  setting `commands.<key>`, `context`, `branch_per_change`, `telemetry.*` and
+  `models.<key>`.
+- **Phase models** (`models.py`): the model a phase runs on, where it came
+  from and the Claude Code alias for it, for the `model` command and the
+  harness.
 - **Workspace** (`workspace.py`): the top-level project and its modules, and
   what each module inherits.
 - **Changes** (`changes.py`): changes in flight and archived, and their phases
@@ -119,7 +123,8 @@ is restored and the error says to set `tools` by hand.
 ### `commands.<key>` and `context` are set through one checked writer
 
 `set_config_value` sets one of `SETTABLE_KEYS` (`context`, then
-`commands.<key>` for every `COMMAND_KEYS` key) in a module's config, so the
+`commands.<key>` for every `COMMAND_KEYS` key, `branch_per_change`,
+`telemetry.*` and `models.<key>` for every `MODEL_KEYS` key) in a module's config, so the
 skills never edit those keys by hand. An unknown key is refused before the
 file is read, listing the valid ones, and a context over `MAX_CONTEXT_BYTES`
 before it is written, with the message `load_config` gives. A command
@@ -143,8 +148,11 @@ keep their own commands. A non-empty `commands.test_scoped` without
 be exactly `true` or `false` (refused before the file is read, an empty value
 included, since clearing would only mean the default `true`); an uncommented
 top-level `branch_per_change:` line is replaced, else the line is appended
-after a blank line, with the same reload check. (add-config-set,
-add-branch-default)
+after a blank line, with the same reload check. `models.<key>` is always
+written to the top level's config with the same one-line block edit; an empty
+value removes the key's line, and the `models:` line once it holds nothing
+else, since an empty model is refused at load. (add-config-set,
+add-branch-default, model-per-phase)
 
 ### Branching per change is a top-level setting
 
@@ -176,14 +184,51 @@ with `http://` or `https://`. A module's config that sets it is refused in
 one-line block edit as `commands.<key>`, always in the top level's config.
 (add-langfuse-monitoring)
 
-### The harness model is a top-level block like telemetry
+### Each phase's model is a key of a top-level `models:` block
 
-`harness: {model: str}` loads into `HarnessConfig` (`Config.harness` is `None`
-when absent), refused in a module's config like `telemetry`. An empty model in
-the file is an error, since it would silently mean "no model"; `config set
-harness.model ""` removes the line instead, and the `harness:` line with it
-once nothing is left under it. A block rather than a flat `harness_model:`
-key leaves room for other harness settings. (add-copilot-default-model)
+`models:` maps `default` and the phase keys to non-empty model names
+(`Config.models: dict[str, str] | None`, `None` when absent; `models: {}` is an
+empty block). The phase keys, `PHASE_KEYS`, are every packaged skill's name
+without `specworks-`, a constant in `config.py` because core imports neither
+tools nor the harness; a test checks it against `packaged_skills()` and the
+harness's `PEERS`, so a skill added without its key fails the suite.
+`MODEL_KEYS = ("default", *PHASE_KEYS)` is what the loader, `config set` and
+the lookup accept and what their errors name. A non-mapping, an unknown key
+or an empty value is refused at load, and a module's config that sets
+`models` is refused like `tools`, `telemetry` and `harness`. Code holds no
+default model: `DEFAULT_CONFIG` names them in a commented `MODELS_BLOCK`
+(`default: opus`, `test: sonnet`, `code: sonnet`), which
+`write_default_config(..., module=True)` leaves out of a module's config, so
+`module add` and `init` inside a parent write a config that loads. The cost:
+a project first made standalone by `init` holds the block, and linking it with
+`module add` is refused, naming `models`, until the block is deleted by hand.
+(model-per-phase)
+
+### One lookup gives a phase's model, in core
+
+`phase_model(config, phase, env)` (`core/models.py`) takes the top level's
+`Config` and returns a `PhaseModel` (`phase`, `model`, `source`, `claude`,
+`warning`): `models.<phase>`, then `models.default`, then
+`SPECWORKS_MODEL_MODEL` (`MODEL_ENV`, stripped, empty is unset), then the
+deprecated `harness.model` only when there is no `models:` block, else none
+(the runtime's own default). An unknown phase is a `ConfigError` naming
+`MODEL_KEYS`. `claude` is the model when it is one of `CLAUDE_ALIASES`
+(`sonnet`, `opus`, `haiku`, as written), the only names Claude Code's subagent
+tool takes. Whenever a `harness:` block is present, used or ignored, the
+result carries `HARNESS_MODEL_DEPRECATED`. It does no file I/O and needs no
+provider, so the `model` command stays light and the harness reuses it.
+The lookup inside `config.py` or the harness was rejected (the loader is no
+place to read an environment; the command would import the harness).
+(model-per-phase)
+
+### `harness.model` is still read, never written
+
+`harness: {model: str}` still loads into `HarnessConfig` (`Config.harness`,
+top level only, an empty model refused), so existing setups keep their order
+when they have no `models:` block. `config set harness.model` is refused before
+anything is read, saying to set `models.default`. Refusing the block at load
+was rejected: it would break today's configs; migrating it automatically was
+left out. (add-copilot-default-model, model-per-phase)
 
 ### A change's event log lives in its folder, git-ignored there
 
@@ -370,26 +415,36 @@ where to configure one. (baseline-project, run-unknown-key)
   `owner(path)`, `capabilities`, `prefixes`, `docs_folder(module, path)`, `docs_folders`), `Module`
   (`docs_path`, `architecture_path`), `ARCHITECTURE_FILE` (`architecture.md`),
   `capability_prefix(module_name, name, prefix="")`.
-- `src/specworks/core/config_file.py`: `write_default_config(root, diagram_theme=None)`
-  (writes `.specworks/config.yml`),
+- `src/specworks/core/config_file.py`: `write_default_config(root, diagram_theme=None, *, module=False)`
+  (writes `.specworks/config.yml`; a module's without `MODELS_BLOCK`),
+  `DEFAULT_CONFIG`, `MODELS_BLOCK`,
   `add_module_entry`, `add_capability_entry`, `save_tools(root, ids)` (raises
   `ConfigError`, file restored), `SETTABLE_KEYS`
-  (`context`, `commands.<key>`..., `branch_per_change`),
+  (`context`, `commands.<key>`..., `branch_per_change`, `telemetry.*`,
+  `models.<key>`...),
   `set_config_value(root, key, value)` (an empty value clears the key;
   `branch_per_change` takes only `true` or `false`; raises `ConfigError` for
-  an unknown key, a context over `MAX_CONTEXT_BYTES`, a non-boolean
+  an unknown key, `harness.model`, a context over `MAX_CONTEXT_BYTES`, a non-boolean
   `branch_per_change`, or an edit that does not load back, file restored).
 - Config file: top-level `tools: [claude, copilot]` and
   `branch_per_change: true|false` (only the top level's is read), and
-  `telemetry: {langfuse: true|false, host: <http(s) URL>}` and
+  `telemetry: {langfuse: true|false, host: <http(s) URL>}`,
+  `models: {default|<phase>: <model>}` and the deprecated
   `harness: {model: <model id>}` (top level only).
 - `src/specworks/core/config.py`: `TELEMETRY_KEYS`, `TelemetryConfig`
   (`langfuse: bool = False`, `host: str = ""`),
   `load_telemetry(raw, present) -> TelemetryConfig | None` (raises
   `ConfigError`), `Config.telemetry`; `HARNESS_KEYS`, `HarnessConfig`
   (`model: str = ""`), `load_harness(raw, present) -> HarnessConfig | None`
-  (raises `ConfigError`), `Config.harness`; `SETTABLE_KEYS` also holds
-  `telemetry.langfuse`, `telemetry.host` and `harness.model`.
+  (raises `ConfigError`), `Config.harness`; `PHASE_KEYS`, `MODEL_KEYS`,
+  `load_models(raw, present) -> dict[str, str] | None` (raises
+  `ConfigError`), `Config.models`.
+- `src/specworks/core/models.py`: `MODEL_ENV` (`SPECWORKS_MODEL_MODEL`),
+  `CLAUDE_ALIASES`, `HARNESS_MODEL_DEPRECATED`,
+  `claude_alias(model) -> str | None`, `PhaseModel` (frozen: `phase`, `model`,
+  `source`, `claude`, `warning`),
+  `phase_model(config, phase, env=None) -> PhaseModel` (raises `ConfigError`
+  for an unknown phase).
 - `src/specworks/core/events.py`: `EVENTS_FILE` (`events.jsonl`), `SENT_FILE`
   (`events.sent`), `IGNORE_FILE` (`.gitignore`),
   `record_event(change, enabled, event, **fields)` (never raises),

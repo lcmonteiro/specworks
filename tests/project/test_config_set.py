@@ -3,7 +3,7 @@ import pytest
 from specworks.core.config import MAX_CONTEXT_BYTES, load_config
 from specworks.core.config_file import DEFAULT_CONFIG, set_config_value
 from specworks.core.errors import ConfigError
-from support.config_set import CONFIG, entries, make_project, read
+from support.config_set import CONFIG, block_entries, entries, make_project, read
 
 
 @pytest.fixture
@@ -36,7 +36,7 @@ def test_ac_proj_025_1_a_command_set_keeps_the_comments(project):
     text = read(project)
     assert load_config(project).commands["test"] == "uv run pytest"
     assert comments(before) and all(line in text.splitlines() for line in comments(before))
-    assert len(entries(text, "test")) == 1
+    assert len(block_entries(text, "commands", "test")) == 1
 
 
 # @ac AC-PROJ-025.2
@@ -63,7 +63,7 @@ def test_ac_proj_025_3_a_command_added_to_a_config_without_commands(tmp_path):
 def test_ac_proj_025_4_a_command_with_yaml_characters(project, command):
     set_config_value(project, "commands.test", command)
     assert load_config(project).commands["test"] == command
-    assert len(entries(read(project), "test")) == 1
+    assert len(block_entries(read(project), "commands", "test")) == 1
 
 
 # @ac AC-PROJ-025.5
@@ -164,7 +164,7 @@ def test_ac_proj_025_10_a_command_added_to_the_default_commands_block(project):
     set_config_value(project, "commands.typecheck", "uv run mypy")
     text = read(project)
     assert load_config(project).commands == {"typecheck": "uv run mypy"}  # test and lint stay empty, as init wrote them
-    assert len(entries(text, "test")) == 1 and len(entries(text, "lint")) == 1
+    assert len(block_entries(text, "commands", "test")) == 1 and len(block_entries(text, "commands", "lint")) == 1
     assert len(entries(text, "typecheck")) == 1
     assert len([line for line in text.splitlines() if line.startswith("commands:")]) == 1
     assert all(line in text.splitlines() for line in comments(before))

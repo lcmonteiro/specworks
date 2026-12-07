@@ -4,9 +4,10 @@ GitHub Copilot: the device-flow login, the exchange for a session token that ren
 
 from __future__ import annotations
 
+import re
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -152,15 +153,16 @@ class CopilotSession:
         return self._api_base
 
     # @req REQ-HARNESS-013
-    def default_model(self) -> str | None:
+    # @req REQ-HARNESS-017
+    def models(self) -> list[dict[str, Any]] | None:
         """
-        The id of the model the Copilot API marks as its default chat model, or None when it cannot tell.
+        The well-formed entries of ``<api base>/models``, asked once with the session token; None for any failure or unexpected answer.
 
-        Asks ``<api base>/models`` with the session token. Implements REQ-HARNESS-013.
+        Implements REQ-HARNESS-013, REQ-HARNESS-017.
         """
         token = self.token()
         headers = {"Authorization": f"Bearer {token}", "Accept": "application/json", **EDITOR_HEADERS}
-        # The list is undocumented: any answer other than the expected shape means "no default", never an error with its text.
+        # The list is undocumented: any answer other than the expected shape means "no list", never an error with its text.
         with _http(self._client) as client:
             try:
                 response = client.get(f"{self.api_base.rstrip('/')}/models", headers=headers)
@@ -169,14 +171,16 @@ class CopilotSession:
                 return None
         if not isinstance(data, list):
             return None
-        entries = [entry for entry in data if isinstance(entry, dict) and isinstance(entry.get("id"), str) and entry["id"].strip()]
-        for entry in entries:
-            if entry.get("is_chat_default") is True:
-                return str(entry["id"])
-        # Some hosts (GitHub Enterprise) mark no default: take the picker's first usable model, a versatile one first.
-        usable = [entry for entry in entries if _usable(entry)]
-        versatile = [entry for entry in usable if entry.get("model_picker_category") == "versatile"]
-        return str((versatile or usable)[0]["id"]) if usable else None
+        return [entry for entry in data if isinstance(entry, dict) and isinstance(entry.get("id"), str) and entry["id"].strip()]
+
+    # @req REQ-HARNESS-013
+    def default_model(self) -> str | None:
+        """
+        The id of the model the Copilot API marks as its default chat model, or None when it cannot tell.
+
+        Asks ``<api base>/models`` with the session token. Implements REQ-HARNESS-013.
+        """
+        return default_model_of(self.models() or [])
 
 
 # @req REQ-HARNESS-011
@@ -238,6 +242,41 @@ def device_login(
                 raise CopilotLoginError("could not finish the GitHub device login")
             return Login(token, ghe_host)
     raise CopilotLoginError("the GitHub login code expired")
+
+
+# @req REQ-HARNESS-013
+def default_model_of(entries: Sequence[dict[str, Any]]) -> str | None:
+    """
+    The id of the entry marked as the default chat model, else the first usable one (a versatile one first), else None.
+
+    Implements REQ-HARNESS-013.
+    """
+    for entry in entries:
+        if entry.get("is_chat_default") is True:
+            return str(entry["id"])
+    # Some hosts (GitHub Enterprise) mark no default: take the picker's first usable model, a versatile one first.
+    usable = [entry for entry in entries if _usable(entry)]
+    versatile = [entry for entry in usable if entry.get("model_picker_category") == "versatile"]
+    return str((versatile or usable)[0]["id"]) if usable else None
+
+
+# @req REQ-HARNESS-017
+def resolve_alias(alias: str, entries: Sequence[dict[str, Any]]) -> str | None:
+    """
+    The id of the usable entry whose id holds ``alias`` as a word, the highest version winning (the earlier on a tie); None when none matches.
+
+    Implements REQ-HARNESS-017.
+    """
+    word = re.compile(rf"(?<![a-z0-9]){re.escape(alias.lower())}(?![a-z0-9])")
+    best: tuple[tuple[int, ...], str] | None = None
+    for entry in entries:
+        model = str(entry["id"])
+        if not _usable(entry) or not word.search(model.lower()):
+            continue
+        version = tuple(int(number) for number in re.findall(r"\d+", model))
+        if best is None or version > best[0]:  # strictly higher: the earlier entry keeps a tie
+            best = version, model
+    return best[1] if best is not None else None
 
 
 def _usable(entry: dict[str, Any]) -> bool:

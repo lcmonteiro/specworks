@@ -25,7 +25,7 @@ skills: skills and templates (packaged data) {
 cli -> workflow: gates, review, validate
 cli -> specs: check, trace, spec, close merge
 cli -> integrations: diagrams, skills, send events
-cli -> project: context, config, changes, record events
+cli -> project: context, config, changes, phase models, record events
 workflow -> specs: specs, tags, trace
 workflow -> project: changes, commands
 workflow -> integrations: diagram state
@@ -37,4 +37,4 @@ workflow -> skills: templates, schema
 cli -> harness: "harness (imported only when run)"
 harness -> workflow: merge the test worktree
 harness -> integrations: skill text
-harness -> project: "changes, .gitignore, harness.model"
+harness -> project: "changes, .gitignore, phase models"

@@ -31,7 +31,7 @@ never import higher ones.
   skill, handing work over by message, and a message naming no peer goes to
   the peer a model picks (else `pilot`); the phase peers share the main
   checkout, `test` works in its own git worktree that only the user merges.
-  Uses project (changes, `.gitignore`, the `harness.model` config), workflow (`merge_branch`) and
+  Uses project (changes, `.gitignore`, each peer's model from `phase_model`), workflow (`merge_branch`) and
   integrations (`read_skill`); only cli's `harness` and `login` commands import it.
 - Skills and templates (`src/specworks/skills`, `src/specworks/templates`) are
   packaged data with no capability yet; they run the CLI.
@@ -92,10 +92,14 @@ never import higher ones.
   per project, lives in the user's config dir, never in a project folder, since
   the harness agents read the checkout; a session token is never stored.
   (add-copilot-login)
-- **The harness model is named, then defaulted**: `SPECWORKS_MODEL_MODEL`, then
-  the top level's `harness.model` (project, shared through the repository),
-  then, with a Copilot login, Copilot's own default; the model never lives in
-  a login file. (add-copilot-default-model)
+- **Each phase's model is looked up in one place**: project's `phase_model`
+  reads the top level's `models.<phase>`, then `models.default`, then
+  `SPECWORKS_MODEL_MODEL`, then the deprecated `harness.model` (only with no
+  `models:` block); cli's `model` command gives it, with its Claude Code alias,
+  to the coordinator skills' phase subagents, and the harness builds each peer
+  on it and the router on `default`, resolving an alias or a missing model from
+  Copilot's model list; the model never lives in a login file.
+  (add-copilot-default-model, model-per-phase)
 - **Absolute imports only**: the package imports its own modules as
   `specworks.<...>`, never relatively; ruff's `TID252` with
   `ban-relative-imports = "all"` makes lint fail on a relative import in
@@ -133,12 +137,15 @@ never import higher ones.
 - **Peer**: a participant in a harness chat: the user, or one skill as a Deep
   Agent named after it without `specworks-`.
 - **Router**: what picks the peer that answers a harness message naming no
-  peer: chatinho's `LLMRouter` on the peers' own model, `pilot` when it picks
+  peer: chatinho's `LLMRouter` on the `default` model, `pilot` when it picks
   none.
 - **Hand-over**: a peer saying its next step to the next peer after its own
   run, so stages follow each other without nesting.
 - **Workspace**: where a harness peer works: the main checkout, shared by the
   phase peers, or the `test` peer's git worktree on `peer/test`, merged back
   by the user with `/merge test`.
+- **Phase model**: the model a phase (a skill's name without `specworks-`, or
+  `default`) runs on, set under the top level's `models:`; `sonnet`, `opus`
+  and `haiku` are Claude Code aliases.
 - **Login**: a stored GitHub OAuth token for Copilot, global (every project) or
   local (one project), made by `specworks login copilot`.

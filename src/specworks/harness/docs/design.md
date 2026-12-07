@@ -20,7 +20,7 @@ peer works in its own git worktree, which only the user merges back with
 - `session.py`: `build_harness` (the session: user, peers, router, workspace
   provider, backend, `/ws` and `/merge`), `run_harness`.
 - `router.py`: `HarnessRouter` (chatinho's `LLMRouter`, `pilot` as the
-  fallback), `router_endpoint` (the router's endpoint off the peers' model).
+  fallback), `router_endpoint` (the router's endpoint off the default model).
 - `peers/`: `base.py` (`SkillPeer`, the pinned preamble, `MERGE_RULE`,
   `hand_over`, `skill_description`), one module per skill (`<Name>Peer`), and `__init__.py`
   (`PEERS`, `worktree_peers`).
@@ -28,9 +28,10 @@ peer works in its own git worktree, which only the user merges back with
   (its `run` operation), `MergeCommand` (`/merge`).
 - `confine.py`: the push refusal and the shell's environment.
 - `backend.py`: `GitBackend` (`chat.jsonl`).
-- `model.py`: `model_from_env`.
+- `model.py`: `models_from_env` (a chat model per peer and the default one).
 - `logins.py`: the stored Copilot login (`Login`, `LoginStore`, `config_dir`).
-- `copilot.py`: the device-flow login, the session token and `log_in`.
+- `copilot.py`: the device-flow login, the session token, `log_in`, and
+  picking from Copilot's model list (`default_model_of`, `resolve_alias`).
 
 ![harness](diagrams/harness-blocks.svg)
 
@@ -69,7 +70,7 @@ module `<name>.py` per packaged skill with one subclass `<Name>Peer`
 decorated `@connector("<name>")` that sets only what differs from the base,
 and `__init__.py` with `PEERS`, the classes in alphabetical order of name.
 A class states its name once: its skill is `skill_name()` = `PREFIX + name`.
-`build_harness` builds `cls(model, names)` for each of `PEERS`. A step's
+`build_harness` builds `cls(<its model>, names)` for each of `PEERS`. A step's
 specifics live on its class: `worktree` (only `TestPeer`, which also sets
 `__test__ = False` so pytest does not collect it) and `rules`, preamble lines
 after the common ones (only `BuildPeer` and `AutopilotPeer`, `(MERGE_RULE,)`).
@@ -174,33 +175,55 @@ only reads. (harness-chat-only) The folder's `.gitignore` gains `chat.jsonl`
 through `ensure_ignored` (project). A write failure is logged and ignored.
 (add-chatinho-harness)
 
-### The model comes from the environment, or from a Copilot login
+### The key comes from the environment, or from a Copilot login
 
-`model_from_env` builds `ChatOpenAI` from `SPECWORKS_MODEL_API_KEY`,
-`SPECWORKS_MODEL_MODEL` and the optional `SPECWORKS_MODEL_BASE_URL`; a missing
-one raises `ModelSettingsError` naming the variable, never a value, and for
-the key saying to run `specworks login copilot`. (add-chatinho-harness,
-add-copilot-login) When the key is missing or empty, it uses the stored Copilot
-login of the project (local before global) instead; an explicit key makes no
-stored-login read and no request. (add-copilot-login)
+`models_from_env` builds `ChatOpenAI` from `SPECWORKS_MODEL_API_KEY` and the
+optional `SPECWORKS_MODEL_BASE_URL`; a missing key raises `ModelSettingsError`
+naming the variable, never a value, and saying to run `specworks login
+copilot`. (add-chatinho-harness, add-copilot-login) When the key is missing or
+empty, it uses the stored Copilot login of the project (local before global)
+instead; an explicit key makes no stored-login read and no request.
+(add-copilot-login)
 
-The model name is `SPECWORKS_MODEL_MODEL`, else `harness.model` of the top
-level's config (read from `root`; no root or no config means none), else, only
-with a stored login, `CopilotSession.default_model()` after the first token
-exchange; with none, `ModelSettingsError(MODEL_NAME)` says `SPECWORKS_MODEL_MODEL
-is not set and the config has no harness.model`. A named model is never checked
-against Copilot's list, so naming one costs no request. (add-copilot-default-model)
+### Each peer runs on its own phase's model
 
-### Copilot's default model comes from its model list
+`models_from_env(names, ...)` runs `phase_model` (project) on the top level's
+config for `default` and every peer name, so the order is project's:
+`models.<peer>`, `models.default`, `SPECWORKS_MODEL_MODEL`, the deprecated
+`harness.model` (only with no `models:` block), else none. Then, before the
+chat opens: a key with no model and no login is `ModelSettingsError` naming
+`models.default` and `SPECWORKS_MODEL_MODEL`; an alias (`sonnet`, `opus`,
+`haiku`) with an API key and no login is `ModelAliasError` for the first one,
+`default` first; with a login and an alias or a missing model, Copilot's list
+is read once, a missing model becoming its default and an alias the newest
+matching id, else the same errors. It builds one `ChatOpenAI` per distinct
+resolved name, all on the same key or session token, base URL and headers,
+and returns `HarnessModels(default, peers, warning)`; `run_harness` writes the
+warning to stderr, then `build_harness(ws, default, models=peers)` gives each
+peer its own (any peer `models` does not name gets `default`). Passing an
+unresolvable alias on to fail on the first request, and building models lazily
+per message, were rejected: both fail mid-chat. A named model id is never
+checked against Copilot's list, so naming one costs no request.
+(add-copilot-default-model, model-per-phase)
 
-`default_model()` asks `GET <api base>/models` with the session token and takes
-the entry marked `is_chat_default`; hosts that mark none (bmw.ghe.com) get the
-first usable picker model (`model_picker_enabled`, `policy.state` `enabled`,
-not `preview`), a `versatile` one first. The list is undocumented, so any other
-answer (an error, another shape, nothing usable) is None, never an error with
-its text, and the caller's error names both settings. Alternatives: a fixed
+### Copilot's model list is read once and picked from by pure functions
+
+`CopilotSession.models()` asks `GET <api base>/models` with the session token
+and returns the list's well-formed entries; the list is undocumented, so any
+other answer (an error, another shape) is None, never an error with its text.
+`default_model_of(entries)` takes the entry marked `is_chat_default`; hosts
+that mark none (bmw.ghe.com) get the first usable picker model
+(`model_picker_enabled`, `policy.state` `enabled`, not `preview`), a
+`versatile` one first. `resolve_alias(alias, entries)` picks among the usable
+entries whose lower-cased id holds the alias between non-alphanumeric
+characters; the highest tuple of the id's integers wins, the earlier entry on
+a tie, so matching follows Copilot's ids by word and version, not an exact id.
+Keeping the choice pure makes it testable without HTTP. `default_model()` is
+kept as `default_model_of(self.models() or [])`. When the list cannot be read,
+the alias error says that no model of the list matches. Alternatives: a fixed
 model name (breaks when an enterprise disables it) and storing the model with
-the login (not shareable through the project). (add-copilot-default-model)
+the login (not shareable through the project). (add-copilot-default-model,
+model-per-phase)
 
 ### The Copilot login lives in the harness and outside the project
 
@@ -251,11 +274,12 @@ The fallback is `pilot`, the entry skill that says where the user stands and
 hands over to the next step; the peer `onboard` was renamed outright, with no
 alias, so `@onboard` is an unknown peer. (onboard-to-pilot)
 
-### The router asks the peers' own model, read off it
+### The router asks the default model, read off it
 
 `router_endpoint(model)` reads `model_name`, `openai_api_base`,
-`default_headers` and `openai_api_key` off the peers' `ChatOpenAI`, so the
-router cannot disagree with the peers and needs no setting: a `SecretStr`
+`default_headers` and `openai_api_key` off the default `ChatOpenAI` (the
+`default` lookup, model-per-phase), so the router shares the peers' key and
+headers and needs no setting of its own: a `SecretStr`
 becomes a function of its value, and the Copilot session's `token` function is
 passed as it is, so each routing call uses the renewed token; Copilot's
 `EDITOR_HEADERS` go to chatinho's `LLMRouter(headers=...)` (chatinho
@@ -272,12 +296,15 @@ set on the instance: `@connector(name)` gives each peer class an empty one.
 
 ## Interfaces
 
-- `specworks.harness`: `build_harness`, `run_harness`, `model_from_env`,
-  `ModelSettingsError`.
-- `session.py`: `build_harness(ws, model, *, frontend=None) -> ChatSession`
-  (`workspaces=SpecworksWorktrees(ws, worktree_peers(PEERS))`, commands `/ws` and `/merge`;
+- `specworks.harness`: `build_harness`, `run_harness`, `models_from_env`,
+  `HarnessModels`, `ModelSettingsError`, `ModelAliasError`.
+- `session.py`: `build_harness(ws, model, *, models=None, frontend=None) -> ChatSession`
+  (`model` the router's and any peer's `models`, peer name -> chat model,
+  does not name; `workspaces=SpecworksWorktrees(ws, worktree_peers(PEERS))`, commands `/ws` and `/merge`;
   `frontend=None` builds the terminal; `router=HarnessRouter(endpoint,
-  headers=headers)` from `router_endpoint(model)`); `run_harness(ws)`.
+  headers=headers)` from `router_endpoint(model)`); `run_harness(ws)` (reads
+  `models_from_env([cls.name for cls in PEERS], root=ws.root)`, writes its
+  warning on stderr, then builds and runs).
 - `router.py`: `FALLBACK = "pilot"`; `HarnessRouter(endpoint, *,
   headers=None, fallback=FALLBACK)` (an `LLMRouter`) with `async route(msg) ->
   int | None`; `router_endpoint(model) -> tuple[Endpoint, dict[str, str]]`.
@@ -307,17 +334,19 @@ set on the instance: `@connector(name)` gives each peer class an empty one.
   for an empty or unreadable folder); `GitBackend(ws, module)` with `change`
   (`None` until the run's change is found), `listen`, `forget` (drops held
   lines only), `to_line(msg)`.
-- `model.py`: `MODEL_KEY`, `MODEL_NAME`, `MODEL_BASE_URL`, `MODEL_CONFIG_KEY`
-  (`harness.model`), `ModelSettingsError(variable)`,
-  `model_from_env(env=None, *, root=None, store=None, client=None)`;
-  `run_harness(ws)` passes `root=ws.root`.
+- `model.py`: `MODEL_KEY`, `MODEL_NAME` (project's `MODEL_ENV`),
+  `MODEL_BASE_URL`, `MODEL_CONFIG_KEY` (`harness.model`, deprecated),
+  `ModelSettingsError(variable)`, `ModelAliasError(setting, alias, *, listed)`
+  (a `ModelSettingsError`), `HarnessModels(default, peers, warning)`,
+  `models_from_env(names, env=None, *, root=None, store=None, client=None) -> HarnessModels`.
 - `logins.py`: `Scope` (`"global"` or `"local"`), `Login(oauth_token, ghe_host="")`
   (token hidden from `repr`), `config_dir(env=None) -> Path`,
   `LoginStore(base=None)` with `save(scope, root, login)`, `load(scope, root)`
   and `find(root)` (local, then global).
 - `copilot.py`: `EDITOR_HEADERS`, `CopilotLoginError(message, *, login_again=False)`,
   `CopilotSession(login, *, client=None, now=time.time)` with `token()`,
-  `api_base` and `default_model() -> str | None`, `device_login(ghe_host, prompt, *, client, sleep, now) -> Login`,
+  `api_base`, `models() -> list[dict] | None` and `default_model() -> str | None`,
+  `default_model_of(entries) -> str | None`, `resolve_alias(alias, entries) -> str | None`, `device_login(ghe_host, prompt, *, client, sleep, now) -> Login`,
   `LoginResult(scope, reused)`, `log_in(scope, root, *, force, ghe_host, prompt,
   store, client, sleep, now) -> LoginResult`.
 

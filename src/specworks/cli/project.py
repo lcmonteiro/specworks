@@ -18,6 +18,7 @@ from specworks.core.changes import archived_as, list_archived
 from specworks.core.config import Config, ConfigError, find_config, load_config, old_config_in, old_layout_error
 from specworks.core.config_file import add_capability_entry, add_module_entry, save_tools, set_config_value, write_default_config
 from specworks.core.git import require_repo
+from specworks.core.models import phase_model
 from specworks.core.validators import validate_relative
 from specworks.core.workspace import Module, Workspace, capability_prefix, load_module_config, load_workspace, require_workspace
 from specworks.specs.capabilities import capability_ref, describe
@@ -83,7 +84,7 @@ def ensure_module_config(root: Path, name: str) -> tuple[Config, bool]:
     """
     existing = load_module_config(root, name)
     if existing is None:
-        write_default_config(root)
+        write_default_config(root, module=True)  # no models block: only the top level's is read (REQ-PROJ-003)
     cfg = existing or load_config(root)
     make_change_dirs(cfg)
     return cfg, existing is None
@@ -406,12 +407,32 @@ def capability_add(
     emit(data, as_json, text + (f"\ncreated {data['created']}" if data["created"] else ""))
 
 
+# @req REQ-CLI-028
+@app.command()
+def model(
+    phase: str = typer.Argument(..., help="default, or a skill's name without specworks- (refine, specify, design, test, code, review, ...)."),
+    as_json: bool = JsonOpt,
+) -> None:
+    """
+    Print the model a phase uses, from the top level's models block or SPECWORKS_MODEL_MODEL, and its Claude Code alias. Implements REQ-CLI-028.
+    """
+    ws = workspace(as_json)
+    # Only the top level's models block is read, whatever module this runs in (REQ-PROJ-037).
+    found = phase_model(ws.top.config, phase)
+    data: dict[str, str | None] = {"phase": found.phase, "model": found.model, "source": found.source, "claude": found.claude}
+    if found.warning is not None:
+        data["warning"] = found.warning
+        if not as_json:
+            typer.echo(f"warning: {found.warning}", err=True)
+    emit(data, as_json, found.model or f"no model is named for {phase}")
+
+
 # @req REQ-CLI-013
 @config_app.command("set")
 def config_set(
     key: str = typer.Argument(
         ...,
-        help="context, commands.<test|lint|typecheck|build|format>, or branch_per_change (true|false), telemetry.<langfuse|host> and harness.model (always in the top level's config).",
+        help="context, commands.<test|lint|typecheck|build|format>, or branch_per_change (true|false), telemetry.<langfuse|host> and models.<default|phase> (always in the top level's config).",
     ),
     value: str | None = typer.Argument(None, help="The value (empty clears the key); or use --file."),
     file: str | None = typer.Option(None, "--file", help="Read the value from this file (- for standard input)."),
@@ -419,7 +440,7 @@ def config_set(
     as_json: bool = JsonOpt,
 ) -> None:
     """
-    Set a command or the context in a module's config, or branch_per_change, telemetry or the harness model in the top level's, keeping its comments. Implements REQ-CLI-013.
+    Set a command or the context in a module's config, or branch_per_change, telemetry or a phase's model in the top level's, keeping its comments. Implements REQ-CLI-013.
     """
     if value is not None and file is not None:
         fail("give the value as an argument or with --file, not both", as_json)
@@ -427,7 +448,7 @@ def config_set(
         fail("give a value, or --file <path> (- for standard input)", as_json)
     ws = workspace(as_json)
     target = ws.module(module) if module is not None else ws.current
-    if key == "branch_per_change" or key.startswith(("telemetry.", "harness.")):  # only the top level's value is read (REQ-PROJ-026, REQ-PROJ-003), so it is written there whatever the module
+    if key == "branch_per_change" or key.startswith(("telemetry.", "harness.", "models.")):  # only the top level's value is read (REQ-PROJ-026, REQ-PROJ-003), so it is written there whatever the module
         target = ws.top
     if file is None:
         text = value or ""

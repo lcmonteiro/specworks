@@ -7,11 +7,12 @@ import traceback
 import pytest
 
 from specworks.core.errors import SpecworksError
-from specworks.harness import model_from_env
+from specworks.harness import models_from_env
 from specworks.harness.copilot import CopilotLoginError, CopilotSession
 from specworks.harness.logins import Login, LoginStore
 from specworks.harness.model import MODEL_NAME
 from support.copilot import Clock, FakeGitHub
+from support.models import set_blocks
 
 OAUTH = "gho_secret"
 MINUTE = 60
@@ -69,7 +70,7 @@ def test_ac_harness_012_5_known_before_the_session_starts(tmp_path):
     store = LoginStore(tmp_path / "config")
     store.save("global", None, Login("gho_secret_revoked"))
     with pytest.raises(SpecworksError) as error:
-        model_from_env({MODEL_NAME: "gpt-test"}, root=tmp_path, store=store, client=github.client())
+        models_from_env(["refine"], {MODEL_NAME: "gpt-test"}, root=set_blocks(tmp_path / "project"), store=store, client=github.client())
     assert "specworks login copilot" in str(error.value)
     shown = "\n".join([str(error.value), repr(error.value), "".join(traceback.format_exception(error.value))])
     assert "gho_secret" not in shown

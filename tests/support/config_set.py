@@ -33,5 +33,18 @@ def entries(text, key):
     return [line for line in text.splitlines() if line.strip().startswith(f"{key}:")]
 
 
+def block_entries(text, block, key):
+    """
+    The uncommented lines that hold ``key:`` inside the top-level ``block:`` of ``text`` only.
+    """
+    lines, inside = [], False
+    for line in text.splitlines():
+        if line and not line[0].isspace() and not line.startswith("#"):
+            inside = line.startswith(f"{block}:")
+        elif inside:
+            lines.append(line)
+    return entries("\n".join(lines), key)
+
+
 def invoke(*args, stdin=None):
     return runner.invoke(app, list(args), input=stdin)

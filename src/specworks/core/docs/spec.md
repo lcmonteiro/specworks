@@ -83,8 +83,10 @@ known layout (elk or dagre), a true/false sketch and a non-negative pad,
 `tools` that is not a non-empty list of known tool IDs or is set in a module's
 config, `telemetry` that is not a mapping of `langfuse` (true or false)
 and `host` (an `http://` or `https://` URL) or is set in a module's config,
-and `harness` that is not a mapping of `model` (a non-empty string) or is set
-in a module's config.
+`harness` that is not a mapping of `model` (a non-empty string) or is set
+in a module's config, and `models` that is not a mapping of `default` and
+phase keys (REQ-PROJ-037) to non-empty strings or is set in a module's
+config.
 
 #### Scenario: AC-PROJ-003.1 Paths stay inside the project
 
@@ -145,6 +147,16 @@ in a module's config.
 
 - **WHEN** a module's config sets `harness`
 - **THEN** loading fails saying `harness` is set in the top level's config
+
+#### Scenario: AC-PROJ-003.13 Models
+
+- **WHEN** `models` is not a mapping, has a key that is neither `default` nor a phase key (e.g. `deploy`), or a model that is not a string or is empty
+- **THEN** loading fails naming `models` (with the accepted keys) or `models.<key>`; `{default: opus, test: sonnet}` loads and gives those models
+
+#### Scenario: AC-PROJ-003.14 Models in a module
+
+- **WHEN** a module's config sets `models`
+- **THEN** loading fails saying `models` is set in the top level's config
 
 ### Requirement: REQ-PROJ-004 Capabilities in the config
 
@@ -295,6 +307,8 @@ expected config.
 
 The system SHALL write a new project's config as `.specworks/config.yml`
 starting with `specworks: 1`, and set the diagram theme when one is given.
+The config SHALL name the phases' models: `models.default` `opus`, and
+`models.test` and `models.code` `sonnet`.
 
 #### Scenario: AC-PROJ-009.1 Written in the fixed folder
 
@@ -305,6 +319,11 @@ starting with `specworks: 1`, and set the diagram theme when one is given.
 
 - **WHEN** a theme is given by name (e.g. `Cool Classics`)
 - **THEN** the config sets it under its canonical name (`cool-classics`); an unknown theme is refused and no config is written
+
+#### Scenario: AC-PROJ-009.4 The phases' models
+
+- **WHEN** a project is initialised and nothing is edited
+- **THEN** the model of `test` and of `code` is `sonnet`, and the model of every other phase key, and of `default`, is `opus`
 
 ### Requirement: REQ-PROJ-010 Creating a change
 
@@ -777,7 +796,7 @@ one line under `commands:`, replacing that key's line when there is one; the
 context SHALL be a block replacing the `context:` entry there. An empty value
 SHALL clear the key. `branch_per_change` SHALL take `true` or `false` and be
 one top-level line, replacing the one there. The telemetry settings are set as
-REQ-PROJ-032 says, and the harness model as REQ-PROJ-035 says. Any other key SHALL be refused before writing, naming the
+REQ-PROJ-032 says, and the phases' models as REQ-PROJ-038 says. Any other key SHALL be refused before writing, naming the
 keys it accepts. A context larger than the config's size limit SHALL be
 refused before writing, naming the limit. A `test_scoped` command without `{paths}` SHALL be
 refused before writing, saying it must hold `{paths}`. When the edit would not load with the new value and every
@@ -1161,30 +1180,6 @@ SHALL be read as never reopened.
 - **WHEN** it is read
 - **THEN** it loads, with no reopen entries
 
-### Requirement: REQ-PROJ-035 Setting the harness model
-
-The system SHALL set `harness.model` (a model id) in a project's config,
-editing it as text and keeping the user's comments and other entries: one
-line under `harness:`, replacing that key's line when there is one, and a
-`harness:` entry added when there is none. An empty value SHALL clear it.
-
-#### Scenario: AC-PROJ-035.1 The model set with the comments kept
-
-- **GIVEN** the default config written by `init`
-- **WHEN** `harness.model` is set to `gpt-4.1`
-- **THEN** the config loads with that harness model, has one `harness:` entry with one `model:` line, and its comments are still there
-
-#### Scenario: AC-PROJ-035.2 Replaced and cleared
-
-- **GIVEN** a config whose `harness.model` is `gpt-4.1`
-- **WHEN** `harness.model` is set to `claude-sonnet-4`, then to an empty value
-- **THEN** the config first loads with `claude-sonnet-4` and one `model:` line, then with no harness model
-
-#### Scenario: AC-PROJ-035.3 A model id with YAML characters
-
-- **WHEN** `harness.model` is set to `org/model: v2 # beta`
-- **THEN** the config loads with exactly that harness model
-
 ### Requirement: REQ-PROJ-036 A phase commit's subject
 
 The subject of a phase commit SHALL start with the prefix `<ref>: <phase>`, where the phase is `close`
@@ -1254,3 +1249,113 @@ more than one line.
 - **GIVEN** a change `add-login` that close has just archived
 - **WHEN** it is committed with the message `inspect`
 - **THEN** the subject is `add-login: close - inspect`
+
+### Requirement: REQ-PROJ-037 A phase's model
+
+The system SHALL give the model of a phase key (`default`, or a packaged
+skill's name without `specworks-`) from the top level's config and the
+environment, in this order: `models.<phase>`, then `models.default`, then
+`SPECWORKS_MODEL_MODEL` when it is set and not empty, then `harness.model`
+when the config has no `models:` block, else no model. It SHALL say which of
+these the model came from, and, when it came from `harness.model`, that the
+setting is deprecated in favour of `models.default`. When the config has a
+`models:` block and a `harness.model`, `harness.model` SHALL be ignored and
+the deprecation SHALL be said all the same. It SHALL give the model's Claude
+Code alias: the model itself when it is `sonnet`, `opus` or `haiku`, else
+none. A phase key that is not `default` or a packaged skill's name SHALL be
+refused naming the keys it accepts.
+
+#### Scenario: AC-PROJ-037.1 The phase's own model
+
+- **GIVEN** `models: {default: opus, test: sonnet}` and `SPECWORKS_MODEL_MODEL=gpt-4.1`
+- **WHEN** the model of `test` is asked
+- **THEN** it is `sonnet`, from `models.test`, with the alias `sonnet`
+
+#### Scenario: AC-PROJ-037.2 The default for a phase not named
+
+- **GIVEN** `models: {default: opus, test: sonnet}`
+- **WHEN** the model of `review` is asked
+- **THEN** it is `opus`, from `models.default`, with the alias `opus`
+
+#### Scenario: AC-PROJ-037.3 The variable when the config names none
+
+- **GIVEN** a config with no `models:` block and no `harness:` block, and `SPECWORKS_MODEL_MODEL=gpt-4.1`
+- **WHEN** the model of `code` is asked
+- **THEN** it is `gpt-4.1`, from `SPECWORKS_MODEL_MODEL`, with no alias
+
+#### Scenario: AC-PROJ-037.4 No model anywhere
+
+- **GIVEN** a config with no `models:` block and no `harness:` block, and `SPECWORKS_MODEL_MODEL` unset or empty
+- **WHEN** the model of `refine` is asked
+- **THEN** there is no model, no source and no alias
+
+#### Scenario: AC-PROJ-037.5 The deprecated harness model
+
+- **GIVEN** `harness.model: o3`, no `models:` block, and `SPECWORKS_MODEL_MODEL` unset
+- **WHEN** the model of `design` is asked
+- **THEN** it is `o3`, from `harness.model`, with the deprecation pointing to `models.default`; with `SPECWORKS_MODEL_MODEL=gpt-4.1` it is `gpt-4.1`, as before this change
+
+#### Scenario: AC-PROJ-037.6 The harness model ignored beside models
+
+- **GIVEN** `harness.model: o3`, `models: {code: sonnet}` and `SPECWORKS_MODEL_MODEL` unset
+- **WHEN** the model of `review` is asked
+- **THEN** there is no model, and the deprecation is said
+
+#### Scenario: AC-PROJ-037.7 An unknown phase
+
+- **WHEN** the model of `deploy` is asked
+- **THEN** it is refused naming `default` and the phase keys
+
+#### Scenario: AC-PROJ-037.8 Asked from a module
+
+- **GIVEN** a top level with `models: {default: opus}` and a module `billing`
+- **WHEN** the model of `test` is asked in `billing`
+- **THEN** it is `opus`, from the top level's `models.default`
+
+#### Scenario: AC-PROJ-037.9 The phase keys match the skills
+
+- **WHEN** the accepted phase keys are compared with the packaged skills
+- **THEN** they are `default` and every packaged skill's name without `specworks-`, and nothing else
+
+### Requirement: REQ-PROJ-038 Setting a phase's model
+
+The system SHALL set `models.<key>` (`default` or a phase key of
+REQ-PROJ-037) to a model in the top level's config, editing it as text and
+keeping the user's comments and other entries: one line under `models:`,
+replacing that key's line when there is one, and a `models:` entry added
+when there is none. An empty value SHALL clear the key. Setting
+`harness.model` SHALL be refused before writing, saying to set
+`models.default`, and the config left unchanged.
+
+#### Scenario: AC-PROJ-038.1 A model set with the comments kept
+
+- **GIVEN** the default config written by `init`
+- **WHEN** `models.review` is set to `sonnet`
+- **THEN** the config loads with that model for `review`, its `default`, `test` and `code` unchanged, one `review:` line under `models:`, and its comments still there
+
+#### Scenario: AC-PROJ-038.2 Replaced and cleared
+
+- **GIVEN** the default config written by `init`
+- **WHEN** `models.test` is set to `haiku`, then to an empty value
+- **THEN** the config first loads with `haiku` for `test` and one `test:` line under `models:`, then with no model for `test`
+
+#### Scenario: AC-PROJ-038.3 Added to a config without models
+
+- **GIVEN** a config with no `models:` entry
+- **WHEN** `models.default` is set to `opus`
+- **THEN** the config loads with `models.default` `opus`
+
+#### Scenario: AC-PROJ-038.4 A model with YAML characters
+
+- **WHEN** `models.default` is set to `org/model: v2 # beta`
+- **THEN** the config loads with exactly that model
+
+#### Scenario: AC-PROJ-038.5 An unknown phase key
+
+- **WHEN** `models.deploy` is set to `opus`
+- **THEN** it is refused naming the keys it accepts, and the config file is unchanged
+
+#### Scenario: AC-PROJ-038.6 The harness model refused
+
+- **WHEN** `harness.model` is set to `gpt-4.1`
+- **THEN** it is refused saying to set `models.default`, and the config file is unchanged

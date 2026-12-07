@@ -217,16 +217,24 @@ Then = Callable[[Any, User], Awaitable[None]]
 
 
 def chat(
-    ws: Any, model: BaseChatModel, *, say: str | None = None, to: str = "refine", user: User | None = None, then: Then | None = None, max_depth: int | None = None
+    ws: Any,
+    model: BaseChatModel,
+    *,
+    say: str | None = None,
+    to: str = "refine",
+    user: User | None = None,
+    then: Then | None = None,
+    max_depth: int | None = None,
+    models: dict[str, BaseChatModel] | None = None,
 ) -> tuple[Any, User]:
     """
-    Build the harness with ``user`` as its frontend, start it, have the user ``say`` its first message to ``to``, run
+    Build the harness with ``user`` as its frontend (``models``: a peer's own model, by name), start it, have the user ``say`` its first message to ``to``, run
     ``then(session, user)``, wait until quiet, close it.
     """
     user = user or User()
 
     async def main() -> Any:
-        session = build_harness(ws, model, frontend=user)
+        session = build_harness(ws, model, frontend=user) if models is None else build_harness(ws, model, models=models, frontend=user)
         if max_depth is not None:
             session.max_depth = max_depth
         await session.start()

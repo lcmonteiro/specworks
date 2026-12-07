@@ -13,25 +13,25 @@ harness: harness (src/specworks/harness) {
   workspaces: "workspaces.py (SpecworksWorktrees, SpecworksWorkspace.run, /merge)"
   confine: "confine.py (push refused, shell environment)"
   backend: "backend.py (GitBackend)"
-  model: "model.py (model_from_env, model order)"
-  copilot: "copilot.py (log_in, device flow, CopilotSession, default_model)"
+  model: "model.py (models_from_env, HarnessModels, resolve aliases)"
+  copilot: "copilot.py (log_in, device flow, CopilotSession.models, default_model_of, resolve_alias)"
   logins: "logins.py (Login, LoginStore)"
 
   session -> peers.list: one peer per class
   session -> workspaces: "provider (worktree peers), /merge"
   session -> backend: run's change
-  session -> model: "chat model, project root"
-  session -> router: "chat model, peer names"
+  session -> model: "peer names, project root in; a model per peer, the default model, warning out"
+  session -> router: "default chat model, peer names"
   workspaces -> confine: refuses, shell_env
   model -> logins: "find login (local, then global)"
-  model -> copilot: "OAuth token in, session token, API base and default model out"
+  model -> copilot: "OAuth token in; session token, API base, model list (once) out"
   copilot -> logins: "save, load login"
 }
 
 chatinho: "chatinho (ChatSession, DeepAgentConnector, GitWorktrees, /ws, terminal)"
 integrations: "integrations (read_skill)"
 workflow: "workflow (merge_branch)"
-project: "project (Workspace, Change, ensure_ignored, load_config)"
+project: "project (Workspace, Change, ensure_ignored, load_config, phase_model)"
 repo: git repository {
   shape: cylinder
 }
@@ -54,7 +54,7 @@ harness.workspaces -> workflow: merge peer/test
 harness.workspaces -> repo: "checkout, peer/test worktree"
 harness.backend -> project: change folder, .gitignore
 harness.backend -> repo: chat.jsonl
-harness.model -> env: key, model, base URL
-harness.model -> project: "harness.model from the top level's config"
+harness.model -> env: key, base URL
+harness.model -> project: "phase key in; model, source, warning out (phase_model)"
 harness.logins -> login_files: OAuth token
 harness.copilot -> github: "device code, OAuth token, session token, models"
