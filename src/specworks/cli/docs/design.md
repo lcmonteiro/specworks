@@ -11,7 +11,7 @@ result as text or JSON.
 - `output.py`: the shared options, output, errors, and resolving the workspace
   and changes.
 - `project.py`: `init`, `skills`, `context`, `list`, `module`, `capability`,
-  `config`.
+  `config`, `model`.
 - `changes.py`: `new`, `status`, `abandon`, `reopen`, `phase`, `skip-specs`,
   `instructions`, `task`.
 - `specs.py`: `check`, `trace`, `spec`, `diagrams`.
@@ -205,7 +205,21 @@ It has no `--json`: it opens a terminal, and errors are `error: ...` on stderr
 with exit 1. (add-chatinho-harness) It takes no argument and no option: it
 opens the chat empty and the user messages a peer to start or continue a
 change; a leftover argument gets the command line's own usage error.
-(harness-chat-only)
+(harness-chat-only) Every model error (no model, an alias it cannot resolve)
+is raised before the chat opens, and a deprecated `harness.model` still read
+prints `warning: ...` on stderr before the terminal takes the screen.
+(model-per-phase)
+
+### `model` says which model a phase runs on
+
+`specworks model <phase> [--json]` calls `phase_model` (project) on the top
+level's config, from any module, and prints `phase`, `model`, `source` and
+`claude` (the Claude Code alias, or null), plus `warning` when a `harness:`
+block is present; text prints the model, or `no model is named for <phase>`,
+with the warning on stderr. It imports nothing of the harness, so the
+coordinator skills can ask it before starting each phase subagent and pass
+`claude` as the subagent's model. An unknown phase is an error naming the
+accepted keys. (model-per-phase)
 
 ### `login` stores a Copilot login for the harness
 
@@ -257,9 +271,11 @@ refused before anything is read or written. The target is `--module` when
 given, else the current module, as in `capability add`, except for
 `branch_per_change`: only the top level's value is read, so it is always
 written to the top level's config, and the output's `config` and `module`
-name the top level; `telemetry.*` and `harness.*` are written there too. `config get` was left out: `context` already prints the
-commands and context. (add-config-set, add-branch-default,
-add-copilot-default-model)
+name the top level; `telemetry.*` and `models.*` are written there too, and
+`harness.model` is refused, saying to set `models.default`. `config get` was
+left out: `context` already prints the commands and context, and `model` a
+phase's model. (add-config-set, add-branch-default,
+add-copilot-default-model, model-per-phase)
 
 ### `spec find` is the specify skill's search
 
@@ -362,9 +378,13 @@ a second config format exists. (upgrade-project, dedupe-copilot-skills)
   `abandon`, `reopen`, `phase`, `skip-specs`, `instructions`, `task list|done|undo`,
   `check`, `trace`, `spec show|list|find`, `diagrams`, `gate`, `start`, `review`,
   `finding add|decide|done|close`, `cycle`, `merge`, `commit`, `validate`,
-  close`, `run`, `telemetry push`, `harness`, `login`.
+  close`, `run`, `telemetry push`, `harness`, `login`, `model`.
 - `harness` (no argument or option, no `--json`; needs the `harness`
-  extra) (REQ-CLI-022).
+  extra; model errors before the chat opens, the deprecation warning on
+  stderr) (REQ-CLI-022).
+- `model <phase> [--json]`: `--json` prints `{"phase", "model", "source",
+  "claude"}` plus `"warning"` when set; text prints the model or
+  `no model is named for <phase>`, the warning on stderr (REQ-CLI-028).
 - `login` (`provider`, `--local`, `--global`, `--force`, `--ghe-host`, `--json`;
   needs the `harness` extra) (REQ-CLI-023).
 - `src/specworks/cli/telemetry.py`: `record(ws, module, change, event,
@@ -400,7 +420,8 @@ a second config format exists. (upgrade-project, dedupe-copilot-skills)
 - `config set <key> [<value>] [--file <path>] [--module/-m <name>] [--json]`
   (`--file -` for standard input): text `set <key> in <config path>`;
   `--json` prints `key`, `value`, `config` (workspace-relative) and `module`
-  (the module's label; the top level for `branch_per_change`).
+  (the module's label; the top level for `branch_per_change`, `telemetry.*`
+  and `models.*`).
 - `spec find <term>... [--json]`: text prints one line per match,
   `<capability>  <ID>  <title>  <path>:<line>`, or
   `no requirement mentions <terms joined by ", ">`, then per broad term

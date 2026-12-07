@@ -1,6 +1,6 @@
 name: model-per-phase
 created: '2026-12-06T23:52:53'
-phase: validate
+phase: done
 specified:
   REQ-CLI-028: 1161413cb523
   REQ-CLI-013: ffb15fbb410c
