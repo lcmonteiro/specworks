@@ -1,0 +1,27 @@
+# Review: model-per-phase
+
+Base: `origin/main`
+
+## Findings
+
+<!-- One line per drift between code, spec and design (API), from `specworks review` and from
+reading the diff. `- [ ] R<n>` while open, `- [x] R<n>` once resolved. Write
+"None." when there are no findings. -->
+
+- [ ] R1 **test-gap** AC-PROJ-025.1, AC-PROJ-025.4 and AC-PROJ-025.10 fail: their tests count `test:` lines in the whole config (support/config_set.py entries), and the default config now also holds `models.test: sonnet` (REQ-PROJ-009), so they find two; REQ-PROJ-025 says a command is one line under `commands:` (tests/project/test_config_set.py:39, :66, :167)
+  - **Proposal**: back to test: count the `test:`/`lint:` entries inside the `commands:` block only (an entries helper scoped to a block), so the three tests check one line under `commands:` as REQ-PROJ-025 says; no code change
+- [ ] R2 **test-gap** AC-PROJ-006.8 fails: the test makes `services/billing/sub` with `init --no-link`, which now writes a top-level config with a `models:` block, so loading refuses `models` in a module's config (AC-PROJ-003.14) before it reaches the nesting check the criterion is about (tests/project/test_modules.py:224)
+  - **Proposal**: back to test: remove the `models:` block from sub's config in the test setup (e.g. strip MODELS_BLOCK) so it checks only a module listed past the module that contains it; no code change
+- [ ] R3 **design-gap** D6's 'Found in code' paragraph (design.md: MODELS_BLOCK and `write_default_config(..., module=True)` so `module add` and `init` inside a parent write a module config with no models block) is marked 'Not yet agreed with the user'. The code follows it (src/specworks/core/config_file.py:143, src/specworks/cli/project.py:87). It leaves one consequence unstated: a project first made standalone by `init` (or `init --no-link`) now holds `models:`, so `specworks module add <it>` fails with "module '<name>': 'models' is set in the top level's config, not in a module's; remove it" until the block is deleted by hand (checked in a scratch repo); before this change the default config held no top-level-only key
+  - **Proposal**: back to design only: mark D6's found-in-code paragraph as agreed (module configs written without MODELS_BLOCK; `write_default_config(root, diagram_theme=None, *, module=False)` under ## Interfaces) and add to Risks / Trade-offs that linking a project first made standalone needs its `models:` block removed, which the error says; consistent with tools/telemetry/harness, no code or test change
+
+## Changed files without tags
+
+- `src/specworks/harness/__init__.py`: the package's exports only (`models_from_env`, `HarnessModels`, `ModelAliasError` in place of `model_from_env`), as design.md `## Interfaces` lists; the behaviour is tagged REQ-HARNESS-010/-017 in `harness/model.py`
+- `tests/harness/scripted.py`: test helper (a scripted chat model per phase) for the tagged tests of AC-HARNESS-002.4 and the router's
+- `tests/support/models.py`: test helper (`set_blocks`, writing `models:`/`harness:` blocks) for the tagged tests of REQ-PROJ-037, REQ-HARNESS-010, -013 and -017
+- `tests/test_skills.py`: untagged skill-wording test for `_shared/phase-subagents.md` (design D9; skills have no capability, as CLAUDE.md says)
+
+## Summary
+
+Every requirement has code and every criterion a test; the code follows `## Interfaces` and Decisions D1-D9. The suite fails 6 tests (1484 pass): R1 and R2 are older tests that the new `models:` block in the default config breaks, both sent back to test with no code change. R3 sends D6's found-in-code paragraph to design only, to be agreed and its consequence for linking a standalone project stated. Nothing was fixed in review (inside /specworks-build). Not in scope, a candidate for a later change: when Copilot's model list cannot be read, the alias error says no model of the list matches, rather than that the list could not be read.
