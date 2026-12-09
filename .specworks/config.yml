@@ -91,3 +91,8 @@ diagrams:
 
 # AI tools the skills are installed for (`specworks skills --tools` changes it).
 tools: [claude, copilot]
+
+models:
+  default: opus
+  test: sonnet
+  code: sonnet
